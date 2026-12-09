@@ -118,6 +118,11 @@ ipython_config.py
 .pdm-python
 .pdm-build/
 
+# onoff portable runtime data (never commit credentials, state or logs)
+onoff_data/
+logs/
+*.zip
+
 # pixi
 #   Similar to Pipfile.lock, it is generally recommended to include pixi.lock in version control.
 # pixi.lock
@@ -221,3 +226,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+.vscode/
+build.log
