@@ -1,0 +1,7 @@
+runtime: python312
+entrypoint: python3 main.py
+
+# Manual scaling so the version can be stopped and started (automatic-scaling
+# versions in App Engine standard cannot change their serving status).
+manual_scaling:
+  instances: 1

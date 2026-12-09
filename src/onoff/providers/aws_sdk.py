@@ -1,0 +1,335 @@
+"""AWS provider using boto3 (portable backend).
+
+Same behaviour as the WSL/CLI provider, but credentials come from the vault and
+no external CLI is required.
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from typing import Any
+
+import boto3
+from botocore.exceptions import BotoCoreError, ClientError
+
+from onoff.models import Kind, Resource
+from onoff.providers.base import ActionResult, CloudProvider, Progress
+from onoff.storage import StateStore
+
+_STATES = ("pending", "running", "stopping", "stopped")
+
+
+class AwsSdkProvider(CloudProvider):
+    name = "aws"
+
+    def __init__(self, profile: str, credentials: dict[str, Any], state: StateStore) -> None:
+        super().__init__(profile)
+        self._creds = credentials
+        self._state = state
+
+    # -- helpers ----------------------------------------------------------
+    def _session(self) -> boto3.Session:
+        return boto3.Session(
+            aws_access_key_id=self._creds["access_key_id"],
+            aws_secret_access_key=self._creds["secret_access_key"],
+            aws_session_token=self._creds.get("session_token") or None,
+        )
+
+    def _clients(self, region: str) -> dict[str, Any]:
+        session = self._session()
+        return {
+            "ec2": session.client("ec2", region_name=region),
+            "ecs": session.client("ecs", region_name=region),
+            "lambda": session.client("lambda", region_name=region),
+            "aas": session.client("application-autoscaling", region_name=region),
+            "tagging": session.client("resourcegroupstaggingapi", region_name=region),
+        }
+
+    # -- interface --------------------------------------------------------
+    def check_auth(self) -> tuple[bool, str]:
+        try:
+            identity = self._session().client("sts", region_name="us-east-1").get_caller_identity()
+        except (ClientError, BotoCoreError) as exc:
+            return False, str(exc)
+        return True, identity.get("Arn", "")
+
+    def list_resources(self, progress: Progress | None = None) -> list[Resource]:
+        if progress:
+            progress(f"[{self.account}] listing EC2 / ECS / Lambda ...")
+        session = self._session()
+        regions = [
+            r["RegionName"]
+            for r in session.client("ec2", region_name="us-east-1").describe_regions()["Regions"]
+        ]
+        resources: list[Resource] = []
+        self.last_errors = []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for chunk in pool.map(self._list_region, regions):
+                resources.extend(chunk)
+        resources.sort(key=lambda r: (r.kind, r.region, r.name.lower()))
+        return resources
+
+    def _list_region(self, region: str) -> list[Resource]:
+        items: list[Resource] = []
+        try:
+            clients = self._clients(region)
+        except BotoCoreError as exc:
+            self.last_errors.append(f"{region}: {exc}")
+            return items
+
+        # EC2
+        try:
+            data = clients["ec2"].describe_instances(
+                Filters=[{"Name": "instance-state-name", "Values": list(_STATES)}]
+            )
+            for reservation in data["Reservations"]:
+                for inst in reservation["Instances"]:
+                    tags = {t["Key"]: t["Value"] for t in inst.get("Tags", [])}
+                    state = inst["State"]["Name"]
+                    items.append(
+                        Resource(
+                            provider=self.name,
+                            account=self.account,
+                            kind=Kind.EC2,
+                            id=inst["InstanceId"],
+                            name=tags.get("Name") or inst["InstanceId"],
+                            region=region,
+                            status=state,
+                            running=state in ("running", "pending"),
+                            tags=tags,
+                            meta={"type": inst.get("InstanceType", "")},
+                        )
+                    )
+        except (ClientError, BotoCoreError) as exc:
+            self.last_errors.append(f"{region}/ec2: {exc}")
+
+        # ECS
+        try:
+            cluster_arns = clients["ecs"].list_clusters().get("clusterArns", [])
+            if cluster_arns:
+                clusters = clients["ecs"].describe_clusters(clusters=cluster_arns)["clusters"]
+                for cluster in clusters:
+                    if cluster.get("status") != "ACTIVE":
+                        continue
+                    cluster_arn = cluster["clusterArn"]
+                    cluster_name = cluster_arn.rsplit("/", 1)[-1]
+                    service_arns = clients["ecs"].list_services(cluster=cluster_arn).get(
+                        "serviceArns", []
+                    )
+                    for i in range(0, len(service_arns), 10):
+                        chunk = service_arns[i : i + 10]
+                        detail = clients["ecs"].describe_services(
+                            cluster=cluster_arn, services=chunk, include=["TAGS"]
+                        )
+                        for svc in detail.get("services", []):
+                            if svc.get("status") != "ACTIVE":
+                                continue
+                            tags = {t["key"]: t["value"] for t in svc.get("tags", [])}
+                            desired = svc.get("desiredCount", 0)
+                            items.append(
+                                Resource(
+                                    provider=self.name,
+                                    account=self.account,
+                                    kind=Kind.ECS_SERVICE,
+                                    id=svc["serviceArn"],
+                                    name=f"{cluster_name}/{svc['serviceName']}",
+                                    region=region,
+                                    status=f"desired={desired}",
+                                    running=desired > 0,
+                                    tags=tags,
+                                    meta={"cluster": cluster_name,
+                                          "service": svc["serviceName"],
+                                          "desired": desired},
+                                )
+                            )
+        except (ClientError, BotoCoreError) as exc:
+            self.last_errors.append(f"{region}/ecs: {exc}")
+
+        # Lambda
+        try:
+            functions = clients["lambda"].list_functions().get("Functions", [])
+            tags_by_arn: dict[str, dict[str, str]] = {}
+            if functions:
+                paginator = clients["tagging"].get_paginator("get_resources")
+                for page in paginator.paginate(ResourceTypeFilters=["lambda:function"]):
+                    for mapping in page.get("ResourceTagMappingList", []):
+                        tags_by_arn[mapping["ResourceARN"]] = {
+                            t["Key"]: t["Value"] for t in mapping.get("Tags", [])
+                        }
+            for fn in functions:
+                res = Resource(
+                    provider=self.name,
+                    account=self.account,
+                    kind=Kind.LAMBDA,
+                    id=fn["FunctionArn"],
+                    name=fn["FunctionName"],
+                    region=region,
+                    status="active",
+                    running=True,
+                    tags=tags_by_arn.get(fn["FunctionArn"], {}),
+                    meta={"runtime": fn.get("Runtime", "")},
+                )
+                if self._state.get(res.key):
+                    res.running = False
+                    res.status = "paused (concurrency=0)"
+                items.append(res)
+        except (ClientError, BotoCoreError) as exc:
+            self.last_errors.append(f"{region}/lambda: {exc}")
+
+        return items
+
+    # -- operations -------------------------------------------------------
+    def stop(self, resource: Resource) -> ActionResult:
+        try:
+            clients = self._clients(resource.region)
+            if resource.kind == Kind.EC2:
+                clients["ec2"].stop_instances(InstanceIds=[resource.id])
+            elif resource.kind == Kind.ECS_SERVICE:
+                self._stop_ecs(clients, resource)
+            elif resource.kind == Kind.LAMBDA:
+                self._stop_lambda(clients, resource)
+            else:
+                return ActionResult.failure(f"Unsupported kind: {resource.kind}")
+        except (ClientError, BotoCoreError, KeyError) as exc:
+            return ActionResult.failure(str(exc))
+        return ActionResult.success("stopped")
+
+    def start(self, resource: Resource) -> ActionResult:
+        saved = (self._state.get(resource.key) or {}).get("data", {})
+        try:
+            clients = self._clients(resource.region)
+            if resource.kind == Kind.EC2:
+                self._start_ec2(clients, resource)
+            elif resource.kind == Kind.ECS_SERVICE:
+                self._start_ecs(clients, resource, saved)
+            elif resource.kind == Kind.LAMBDA:
+                self._start_lambda(clients, resource, saved)
+            else:
+                return ActionResult.failure(f"Unsupported kind: {resource.kind}")
+        except (ClientError, BotoCoreError, KeyError) as exc:
+            return ActionResult.failure(str(exc))
+        self._state.remove(resource.key)
+        return ActionResult.success("started")
+
+    # -- EC2 --------------------------------------------------------------
+    def _start_ec2(self, clients: dict[str, Any], resource: Resource) -> None:
+        ec2 = clients["ec2"]
+        info = ec2.describe_instances(InstanceIds=[resource.id])
+        state = info["Reservations"][0]["Instances"][0]["State"]["Name"]
+        if state == "stopping":
+            ec2.get_waiter("instance_stopped").wait(
+                InstanceIds=[resource.id], WaiterConfig={"Delay": 5, "MaxAttempts": 60}
+            )
+            state = "stopped"
+        if state == "stopped":
+            ec2.start_instances(InstanceIds=[resource.id])
+
+    # -- ECS --------------------------------------------------------------
+    def _stop_ecs(self, clients: dict[str, Any], resource: Resource) -> None:
+        cluster = resource.meta["cluster"]
+        service = resource.meta["service"]
+        resource_id = f"service/{cluster}/{service}"
+        described = clients["ecs"].describe_services(cluster=cluster, services=[service])
+        desired = described["services"][0].get("desiredCount", 0)
+        targets = clients["aas"].describe_scalable_targets(
+            ServiceNamespace="ecs",
+            ResourceIds=[resource_id],
+            ScalableDimension="ecs:service:DesiredCount",
+        ).get("ScalableTargets", [])
+        saved = {
+            "desiredCount": desired,
+            "autoscaling": [
+                {"minCapacity": t["MinCapacity"], "maxCapacity": t["MaxCapacity"]}
+                for t in targets
+            ],
+        }
+        if self._state.get(resource.key) is None:
+            self._state.put(resource.key, resource.kind, _now(), saved)
+        if targets:
+            clients["aas"].register_scalable_target(
+                ServiceNamespace="ecs",
+                ResourceId=resource_id,
+                ScalableDimension="ecs:service:DesiredCount",
+                MinCapacity=0,
+                MaxCapacity=0,
+            )
+        clients["ecs"].update_service(cluster=cluster, service=service, desiredCount=0)
+
+    def _start_ecs(self, clients: dict[str, Any], resource: Resource,
+                   saved: dict[str, Any]) -> None:
+        cluster = resource.meta["cluster"]
+        service = resource.meta["service"]
+        resource_id = f"service/{cluster}/{service}"
+        autoscaling = saved.get("autoscaling") or []
+        if autoscaling:
+            clients["aas"].register_scalable_target(
+                ServiceNamespace="ecs",
+                ResourceId=resource_id,
+                ScalableDimension="ecs:service:DesiredCount",
+                MinCapacity=autoscaling[0]["minCapacity"],
+                MaxCapacity=autoscaling[0]["maxCapacity"],
+            )
+        else:
+            # No snapshot (for example the stop was done from another PC).
+            # If autoscaling is still clamped to max=0, ECS would scale the
+            # service back to zero a minute after it starts.
+            targets = clients["aas"].describe_scalable_targets(
+                ServiceNamespace="ecs",
+                ResourceIds=[resource_id],
+                ScalableDimension="ecs:service:DesiredCount",
+            ).get("ScalableTargets", [])
+            if targets and int(targets[0].get("MaxCapacity", 0)) < 1:
+                clients["aas"].register_scalable_target(
+                    ServiceNamespace="ecs",
+                    ResourceId=resource_id,
+                    ScalableDimension="ecs:service:DesiredCount",
+                    MinCapacity=1,
+                    MaxCapacity=1,
+                )
+        clients["ecs"].update_service(
+            cluster=cluster, service=service, desiredCount=saved.get("desiredCount") or 1
+        )
+
+    # -- Lambda -----------------------------------------------------------
+    def _stop_lambda(self, clients: dict[str, Any], resource: Resource) -> None:
+        try:
+            current = clients["lambda"].get_function_concurrency(
+                FunctionName=resource.name
+            ).get("ReservedConcurrentExecutions")
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") != "ResourceNotFoundException":
+                raise
+            current = None
+        if self._state.get(resource.key) is None:
+            self._state.put(resource.key, resource.kind, _now(),
+                            {"reservedConcurrentExecutions": current})
+        clients["lambda"].put_function_concurrency(
+            FunctionName=resource.name, ReservedConcurrentExecutions=0
+        )
+
+    def _start_lambda(self, clients: dict[str, Any], resource: Resource,
+                      saved: dict[str, Any]) -> None:
+        if saved:
+            value = saved.get("reservedConcurrentExecutions")
+            if value is None:
+                clients["lambda"].delete_function_concurrency(FunctionName=resource.name)
+            else:
+                clients["lambda"].put_function_concurrency(
+                    FunctionName=resource.name, ReservedConcurrentExecutions=int(value)
+                )
+            return
+        # No snapshot: only un-pause a function that is currently at 0. A custom
+        # positive limit is left untouched.
+        try:
+            current = clients["lambda"].get_function_concurrency(
+                FunctionName=resource.name
+            ).get("ReservedConcurrentExecutions")
+        except ClientError:
+            current = None
+        if current == 0:
+            clients["lambda"].delete_function_concurrency(FunctionName=resource.name)
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")

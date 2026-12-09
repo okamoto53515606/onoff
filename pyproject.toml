@@ -1,0 +1,28 @@
+[project]
+name = "onoff"
+version = "1.0.0"
+description = "Bulk stop/start development and test servers across AWS, GCP and Azure"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "okamo" }]
+dependencies = [
+    "boto3>=1.35",
+    "cryptography>=44.0",
+    "google-auth>=2.40",
+    "msal>=1.31",
+    "requests>=2.32",
+]
+
+[project.scripts]
+onoff = "onoff.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.10.4,<0.11.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pillow>=13.0.0",
+    "pyinstaller>=6.0",
+]
