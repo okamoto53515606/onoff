@@ -342,7 +342,7 @@ resource was already stopped before onoff knew about it), onoff applies these de
 - **RDS** (auto-starts after 7 days), **API Gateway / ALB / NLB / NAT Gateway / Elastic Beanstalk**, **Cloud SQL**, **Azure SQL / Cosmos DB** cannot be stopped and are not listed.
 - Stopping a **Web App** does not stop billing for its App Service Plan; it is a partial stop.
 - **App Engine**: only manually scaled versions can be stopped. Versions with automatic scaling reject `versions stop`, so onoff reports them as "cannot stop". App Engine versions cannot be tagged, so add the version ID under **Tools → Tag filter... → Always show resources whose ID contains** to keep it visible while the tag filter is on.
-- Lambda has no native "pause": reserved concurrency `0` rejects every invocation.
+- Lambda has no native "pause": reserved concurrency `0` rejects every invocation. The status is read live with `GetFunctionConcurrency`, so a function paused from another PC also shows as paused; without `lambda:GetFunctionConcurrency` the call fails and the function is shown as active (the reason goes to the log).
 - Cloud Run rejects `max-instances=0`, so onoff sets ingress to `internal` instead.
 - Cloud Run validates the runtime service account on every update. Grant `roles/iam.serviceAccountUser` on that service account to the onoff service account; without it stopping fails with `Permission 'iam.serviceAccounts.actAs' denied`.
 - **Cloud Run services created by Cloud Functions (2nd gen)** are managed by Cloud Functions. They can be changed the same way once the permission above is granted, but the next function deploy overwrites the change, and disabling the function is the cleaner stop.
@@ -355,6 +355,7 @@ resource was already stopped before onoff knew about it), onoff applies these de
 - Some resources cannot carry tags (App Engine versions): add their ID under **Tools → Tag filter...** so they stay visible
 - Every action shows a preflight confirmation with counts per resource type
 - Comments are stored in `onoff_data/comments.json`; restore snapshots in `onoff_data/state.json`
+- Snapshots are keyed by the account label, so two labels that point at the same AWS account keep their own copy (the live status is unaffected)
 - Nothing is written to `%APPDATA%`
 
 ## Build from source
