@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime
 from typing import Any
@@ -166,7 +167,8 @@ class GcpSdkProvider(CloudProvider):
                         tags=svc.get("labels") or {},
                         meta={"ingress": ingress,
                               "min_scale": ((svc.get("template") or {}).get("scaling")
-                                            or {}).get("minInstanceCount")},
+                                            or {}).get("minInstanceCount"),
+                              "managed_by": (svc.get("labels") or {}).get("goog-managed-by", "")},
                     )
                 )
         except (GcpApiError, requests.RequestException) as exc:
@@ -286,7 +288,7 @@ class GcpSdkProvider(CloudProvider):
             else:
                 return ActionResult.failure(f"Unsupported kind: {resource.kind}")
         except (GcpApiError, requests.RequestException, KeyError) as exc:
-            return ActionResult.failure(str(exc))
+            return ActionResult.failure(self._explain(resource, exc))
         return ActionResult.success("stopped")
 
     def start(self, resource: Resource) -> ActionResult:
@@ -320,9 +322,30 @@ class GcpSdkProvider(CloudProvider):
             else:
                 return ActionResult.failure(f"Unsupported kind: {resource.kind}")
         except (GcpApiError, requests.RequestException, KeyError) as exc:
-            return ActionResult.failure(str(exc))
+            return ActionResult.failure(self._explain(resource, exc))
         self._state.remove(resource.key)
         return ActionResult.success("started")
+
+    def _explain(self, resource: Resource, exc: Exception) -> str:
+        """Add the fix for the failures users hit most often."""
+        message = str(exc)
+        if resource.kind != Kind.CLOUD_RUN:
+            return message
+        match = _ACT_AS_RE.search(message)
+        if match:
+            client_email = self._info.get("client_email", "<onoff-service-account>")
+            message += (
+                "\n\nCloud Run validates the service's runtime service account on every "
+                "update, so onoff must be allowed to act as it. Ask an administrator to run:\n"
+                f'gcloud iam service-accounts add-iam-policy-binding {match.group(1)} '
+                f'--member="serviceAccount:{client_email}" '
+                '--role="roles/iam.serviceAccountUser"'
+            )
+        elif resource.meta.get("managed_by") == "cloudfunctions":
+            message += (" This Cloud Run service belongs to a Cloud Functions (2nd gen) "
+                        "function and is managed by Cloud Functions, so changes made here "
+                        "may be overwritten on the next deploy.")
+        return message
 
     def _set_node_count(self, resource: Resource, count: int) -> None:
         location = resource.meta["location"]
@@ -364,3 +387,6 @@ def _wait_run(op: dict[str, Any], provider: GcpSdkProvider) -> None:
 
 def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+_ACT_AS_RE = re.compile(r"service account ([\w.-]+@[\w.-]+\.iam\.gserviceaccount\.com)")

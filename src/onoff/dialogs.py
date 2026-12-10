@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import json
+import os
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
+from onoff import targets
 from onoff.credentials import (
     CredentialStore,
     discover_azure_subscriptions,
     is_subscription_id,
     parse_gcp_service_account,
 )
+from onoff.models import KIND_LABELS
+from onoff.settings import FilterSettings
 
 
 class PasswordDialog(simpledialog.Dialog):
@@ -349,3 +353,311 @@ class CredentialsDialog(tk.Toplevel):
         self._store.delete(provider, account)
         self.changed = True
         self.destroy()
+
+
+class TargetsDialog(tk.Toplevel):
+    """Editor for onoff_data/targets.json, the list of manual targets.
+
+    Accounts whose policy allows Stop/Start but not the List calls never show
+    up in the normal listing, so they are added here instead.  Each entry is
+    limited to one account, or to every account of the provider.
+    """
+
+    PROVIDERS = ("aws", "gcp", "azure")
+    ANY = "(any account)"
+
+    def __init__(self, parent: tk.Misc, accounts: dict[str, list[str]]) -> None:
+        super().__init__(parent)
+        self.title("Manual targets")
+        self.transient(parent)
+        self.geometry("880x620")
+        self.minsize(760, 520)
+        self.changed = False
+        self._accounts = {p: list(accounts.get(p, [])) for p in self.PROVIDERS}
+        self._labels = {kind: KIND_LABELS.get(kind, kind) for kind in targets.FIELD_SPECS}
+        self._kinds = {label: kind for kind, label in self._labels.items()}
+        self._entries = targets.load_entries()
+        self.field_vars: dict[str, tk.StringVar] = {}
+
+        frame = ttk.Frame(self, padding=12)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(
+            frame,
+            foreground="#555555",
+            wraplength=820,
+            text=("Resources added here are shown even when onoff cannot list them, for example "
+                  "when a policy allows Stop/Start but not List. Choose an account to limit the "
+                  "entry to one AWS profile, GCP project or Azure subscription, or keep "
+                  f"\"{self.ANY}\" to apply it everywhere."),
+        ).pack(fill="x", pady=(0, 10))
+
+        form = ttk.Frame(frame)
+        form.pack(fill="x")
+
+        ttk.Label(form, text="Provider").grid(row=0, column=0, sticky="w")
+        self.provider_var = tk.StringVar(value=self.PROVIDERS[0])
+        provider_box = ttk.Combobox(form, textvariable=self.provider_var, state="readonly",
+                                    values=list(self.PROVIDERS), width=8)
+        provider_box.grid(row=0, column=1, sticky="w", padx=(6, 16))
+        provider_box.bind("<<ComboboxSelected>>", lambda _e: self._switch_provider())
+
+        ttk.Label(form, text="Account").grid(row=0, column=2, sticky="w")
+        self.account_var = tk.StringVar(value=self.ANY)
+        self.account_box = ttk.Combobox(form, textvariable=self.account_var,
+                                        state="readonly", width=34)
+        self.account_box.grid(row=0, column=3, sticky="w", padx=(6, 16))
+
+        ttk.Label(form, text="Type").grid(row=0, column=4, sticky="w")
+        self.kind_var = tk.StringVar()
+        self.kind_box = ttk.Combobox(form, textvariable=self.kind_var, state="readonly", width=28)
+        self.kind_box.grid(row=0, column=5, sticky="w", padx=6)
+        self.kind_box.bind("<<ComboboxSelected>>", lambda _e: self._build_fields())
+
+        self.fields = ttk.Frame(frame)
+        self.fields.pack(fill="x", pady=(12, 8))
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(0, 8))
+        ttk.Button(buttons, text="Add", command=self._add).pack(side="left")
+        ttk.Button(buttons, text="Update selected", command=self._update).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Remove selected", command=self._remove).pack(side="left")
+        ttk.Button(buttons, text="Open targets.json", command=self._open_file).pack(
+            side="left", padx=24
+        )
+
+        columns = ("provider", "account", "kind", "name", "details")
+        self.tree = ttk.Treeview(frame, columns=columns, show="headings", height=10,
+                                 selectmode="browse")
+        headings = {"provider": "Provider", "account": "Account", "kind": "Type",
+                    "name": "Name", "details": "Details"}
+        widths = {"provider": 70, "account": 190, "kind": 170, "name": 170, "details": 250}
+        for column in columns:
+            self.tree.heading(column, text=headings[column])
+            self.tree.column(column, width=widths[column], anchor="w",
+                             stretch=column in ("account", "details"))
+        self.tree.pack(fill="both", expand=True)
+        self.tree.bind("<<TreeviewSelect>>", lambda _e: self._load_selected())
+
+        bottom = ttk.Frame(frame)
+        bottom.pack(fill="x", pady=(10, 0))
+        ttk.Button(bottom, text="Save", command=self._save).pack(side="right")
+        ttk.Button(bottom, text="Close", command=self.destroy).pack(side="right", padx=6)
+
+        self._switch_provider()
+        self.grab_set()
+
+    # -- form -------------------------------------------------------------
+    def _current_kind(self) -> str:
+        return self._kinds.get(self.kind_var.get(), "")
+
+    def _switch_provider(self) -> None:
+        provider = self.provider_var.get()
+        self.kind_box["values"] = [self._labels[kind] for kind in targets.PROVIDER_KINDS[provider]]
+        self.kind_box.current(0)
+        self.account_box["values"] = [self.ANY, *self._accounts.get(provider, [])]
+        self.account_var.set(self.ANY)
+        self._build_fields()
+        self._refresh_tree()
+
+    def _build_fields(self) -> None:
+        for child in self.fields.winfo_children():
+            child.destroy()
+        self.field_vars.clear()
+        spec = targets.FIELD_SPECS.get(self._current_kind(), [])
+        for index, (key, label, required) in enumerate(spec):
+            row, column = divmod(index, 2)
+            ttk.Label(self.fields, text=label + (" *" if required else "")).grid(
+                row=row, column=column * 2, sticky="w", pady=3
+            )
+            var = tk.StringVar()
+            ttk.Entry(self.fields, textvariable=var, width=30).grid(
+                row=row, column=column * 2 + 1, sticky="w", padx=(6, 20), pady=3
+            )
+            self.field_vars[key] = var
+
+    def _collect(self) -> dict[str, str] | None:
+        kind = self._current_kind()
+        if not kind:
+            return None
+        entry: dict[str, str] = {"kind": kind}
+        account = self.account_var.get().strip()
+        if account and account != self.ANY:
+            entry["account"] = account
+        for key, label, required in targets.FIELD_SPECS.get(kind, []):
+            value = self.field_vars[key].get().strip()
+            if required and not value:
+                messagebox.showerror("onoff", f"{label} is required.", parent=self)
+                return None
+            if value:
+                entry[key] = value
+        return entry
+
+    # -- list -------------------------------------------------------------
+    def _refresh_tree(self) -> None:
+        self.tree.delete(*self.tree.get_children())
+        for provider in self.PROVIDERS:
+            known = self._accounts.get(provider, [])
+            for index, entry in enumerate(self._entries[provider]):
+                account = entry.get("account") or self.ANY
+                if entry.get("account") and entry["account"] not in known:
+                    account += "  (no credentials)"
+                self.tree.insert(
+                    "", "end", iid=f"{provider}:{index}",
+                    values=(
+                        provider,
+                        account,
+                        self._labels.get(str(entry.get("kind")), entry.get("kind", "")),
+                        targets.display_name(entry),
+                        targets.describe(entry),
+                    ),
+                )
+
+    def _selection(self) -> tuple[str, int] | None:
+        chosen = self.tree.selection()
+        if not chosen:
+            return None
+        provider, _, index = chosen[0].partition(":")
+        try:
+            return provider, int(index)
+        except ValueError:
+            return None
+
+    def _load_selected(self) -> None:
+        selection = self._selection()
+        if selection is None:
+            return
+        provider, index = selection
+        entry = self._entries[provider][index]
+        self.provider_var.set(provider)
+        kind = str(entry.get("kind"))
+        self.kind_box["values"] = [self._labels[k] for k in targets.PROVIDER_KINDS[provider]]
+        self.kind_var.set(self._labels.get(kind, kind))
+        self.account_box["values"] = [self.ANY, *self._accounts.get(provider, [])]
+        self.account_var.set(entry.get("account") or self.ANY)
+        self._build_fields()
+        for key, var in self.field_vars.items():
+            var.set(str(entry.get(key) or ""))
+
+    # -- actions ----------------------------------------------------------
+    def _add(self) -> None:
+        entry = self._collect()
+        if entry is None:
+            return
+        provider = self.provider_var.get()
+        if entry in self._entries[provider]:
+            messagebox.showinfo("onoff", "That target is already in the list.", parent=self)
+            return
+        self._entries[provider].append(entry)
+        self._refresh_tree()
+
+    def _update(self) -> None:
+        selection = self._selection()
+        if selection is None:
+            messagebox.showinfo("onoff", "Select the entry to update first.", parent=self)
+            return
+        entry = self._collect()
+        if entry is None:
+            return
+        provider, index = selection
+        self._entries[provider][index] = entry
+        self._refresh_tree()
+        self.tree.selection_set(f"{provider}:{index}")
+
+    def _remove(self) -> None:
+        selection = self._selection()
+        if selection is None:
+            messagebox.showinfo("onoff", "Select the entry to remove first.", parent=self)
+            return
+        provider, index = selection
+        del self._entries[provider][index]
+        self._refresh_tree()
+
+    def _save(self) -> None:
+        try:
+            targets.save_entries(self._entries)
+        except OSError as exc:
+            messagebox.showerror("onoff", f"Could not write targets.json: {exc}", parent=self)
+            return
+        self.changed = True
+        self.destroy()
+
+    def _open_file(self) -> None:
+        try:
+            targets.save_entries(self._entries)
+            os.startfile(str(targets.targets_path()))  # type: ignore[attr-defined]
+        except OSError as exc:
+            messagebox.showerror("onoff", f"Could not open targets.json: {exc}", parent=self)
+
+
+class FilterDialog(tk.Toplevel):
+    """Tag/label filter shared by every account."""
+
+    def __init__(self, parent: tk.Misc, current: FilterSettings) -> None:
+        super().__init__(parent)
+        self.title("Tag filter")
+        self.transient(parent)
+        self.resizable(False, False)
+        self.result: FilterSettings | None = None
+
+        frame = ttk.Frame(self, padding=12)
+        frame.pack(fill="both", expand=True)
+
+        form = ttk.Frame(frame)
+        form.pack(fill="x")
+        self.require_var = tk.BooleanVar(value=current.require_tag)
+        ttk.Checkbutton(
+            form, text="Only show resources carrying the tag or label below",
+            variable=self.require_var,
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+
+        ttk.Label(form, text="Key").grid(row=1, column=0, sticky="w")
+        self.key_var = tk.StringVar(value=current.tag_key)
+        ttk.Entry(form, textvariable=self.key_var, width=28).grid(
+            row=1, column=1, sticky="w", padx=6, pady=3
+        )
+
+        ttk.Label(form, text="Value").grid(row=2, column=0, sticky="w")
+        self.value_var = tk.StringVar(value=current.tag_value)
+        ttk.Entry(form, textvariable=self.value_var, width=28).grid(
+            row=2, column=1, sticky="w", padx=6, pady=3
+        )
+
+        ttk.Label(
+            frame, text="Always show resources whose ID contains (one per line):",
+            foreground="#555555",
+        ).pack(anchor="w", pady=(12, 4))
+        self.include_text = tk.Text(frame, width=64, height=5)
+        self.include_text.pack(fill="x")
+        self.include_text.insert("1.0", "\n".join(current.always_include))
+
+        ttk.Label(
+            frame, foreground="#777777", wraplength=470,
+            text=("Leave the list empty unless something cannot carry tags: App Engine versions "
+                  "have no labels, so their service/version name is the usual entry."),
+        ).pack(anchor="w", pady=(8, 0))
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(12, 0))
+        ttk.Button(buttons, text="Save", command=self._save).pack(side="right")
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="right", padx=6)
+
+        self.grab_set()
+
+    def _save(self) -> None:
+        key = self.key_var.get().strip()
+        value = self.value_var.get().strip()
+        if self.require_var.get() and not key:
+            messagebox.showerror(
+                "onoff", "Enter the tag key, or clear the \"Only show\" checkbox.", parent=self
+            )
+            return
+        lines = self.include_text.get("1.0", "end").splitlines()
+        self.result = FilterSettings(
+            require_tag=self.require_var.get(),
+            tag_key=key or "onoff",
+            tag_value=value or "managed",
+            always_include=[line.strip() for line in lines if line.strip()],
+        )
+        self.destroy()
+

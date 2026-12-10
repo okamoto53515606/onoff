@@ -9,7 +9,7 @@ Everything onoff needs lives next to `onoff.exe`, so the folder can be copied to
 
 - One list per cloud account, with checkboxes, type, region, live status and a free-form comment per resource
 - `Stop selected` / `Start selected` / `Select all`, with a confirmation that summarizes what will be stopped
-- Tag filter (`onoff=managed`) enabled by default, and a switch to show every resource in the account
+- Tag filter (`onoff=managed`) enabled by default, a switch to show every resource in the account, and **Tools → Tag filter...** to change the key, the value and the exceptions
 - Accounts are managed in **Credentials...**: add, edit or delete one account at a time (fields are prefilled, and **Show secrets** reveals them)
 - A loading indicator with elapsed seconds; listing errors are reported instead of silently showing an empty list
 - Pre-stop snapshots: ECS min/max capacity, Lambda reserved concurrency, Cloud Run ingress and App Service state are restored on start
@@ -86,11 +86,18 @@ for ROLE in roles/viewer roles/compute.instanceAdmin.v1 roles/run.admin \
     --member="serviceAccount:$SA" --role="$ROLE" --quiet
 done
 
-# Cloud Run updates validate the runtime service account
+# Cloud Run validates the runtime service account on every update, so onoff
+# must be allowed to act as it.
 COMPUTE_SA=$(gcloud compute project-info describe --project "$PROJECT" \
   --format="value(defaultServiceAccount)")
 gcloud iam service-accounts add-iam-policy-binding "$COMPUTE_SA" \
   --member="serviceAccount:$SA" --role=roles/iam.serviceAccountUser --quiet
+
+# Services that run as a custom service account need the same binding, otherwise
+# stopping them fails with "Permission 'iam.serviceAccounts.actAs' denied".
+# List them, then repeat the command above for each service account shown:
+#   gcloud run services list --project "$PROJECT" \
+#     --format="table(name, spec.template.spec.serviceAccountName)"
 
 gcloud iam service-accounts keys create onoff-gcp.json --iam-account="$SA"
 ```
@@ -99,6 +106,7 @@ Paste the whole block into bash (the backslashes continue the lines). Notes:
 
 - Service account IDs must be **6-30 characters**. `onoff` is 5, so use `sa-onoff`.
 - **App Engine is optional.** If the project has no App Engine application, onoff skips it silently (the App Engine API does not need to be enabled).
+- **Cloud Run needs `iam.serviceAccounts.actAs` on each runtime service account** (not only the default Compute Engine one). If it is missing, stopping a service fails with `Permission 'iam.serviceAccounts.actAs' denied`; the dialog prints the exact `gcloud` command to run.
 - If the account can only read some services (for example VMs only), onoff lists what it can and writes the reason for the rest to `logs\onoff-YYYYMMDD.log` instead of blocking with a dialog.
 
 In the dialog choose **gcp** and paste the JSON key. The account name is taken from `project_id`
@@ -108,8 +116,8 @@ automatically.
 
 > App Engine standard versions with automatic scaling cannot be stopped. Deploy the version with
 > `manual_scaling` if you want onoff to stop it. App Engine versions cannot be tagged, so add the
-> version ID to `filter.always_include` in `onoff_data\config.json` to keep it visible while the tag
-> filter is on.
+> version ID under **Tools → Tag filter... → Always show resources whose ID contains** to keep it
+> visible while the tag filter is on.
 
 ### Azure
 
@@ -127,6 +135,82 @@ the account to the subscription ID. Use a custom role instead of `Contributor` i
 it further.
 
 ![Azure credentials](docs/screenshot/setting_azure.png)
+
+## Restricted IAM policies (manual targets)
+
+onoff normally discovers resources with List calls. If a policy allows Stop/Start on specific
+resources but not the List calls (for example only `ecs:UpdateService` on one service ARN), those
+resources never appear in the list. Add them explicitly instead.
+
+**Tools → Manual targets...**: pick the provider, pick the account (or leave
+`(any account)`), pick the type, fill in the fields and press **Add**. Press **Save**, then
+**Reload** on the main window.
+
+- Choosing an account limits the entry to that one AWS account label, GCP project or Azure
+  subscription. With three AWS accounts A, B and C, an entry for `C` appears only while `C` is
+  selected; `(any account)` adds it to all of them.
+- Entries can be edited (**Update selected**) or removed from the same dialog.
+- **Open targets.json** is there for bulk edits; the dialog and the file describe the same data.
+- Manual entries appear with the status **manual (state not verified)**. Stop/Start uses the same
+  permission checks as discovered resources, so a policy with only the action permissions works.
+
+![Manual targets](docs/screenshot/manual_targets.png)
+
+| Provider | kind | Required fields |
+|---|---|---|
+| AWS | `ecs-service` | `cluster`, `service`, `region` |
+| AWS | `ec2` | `instance_id`, `region` |
+| AWS | `lambda` | `name`, `region` |
+| GCP | `gce` | `name`, `zone` |
+| GCP | `cloud-run` | `name`, `region` |
+| GCP | `gae` | `service`, `version` |
+| GCP | `gke-node-pool` | `cluster`, `pool`, `location` |
+| Azure | `azure-vm` / `aks` / `container-app` / `web-app` | `name`, `resource_group` |
+
+The same data in `onoff_data\targets.json` (the optional `account` key is what limits an entry to
+one account):
+
+```json
+{
+  "aws": [
+    {"kind": "ecs-service", "account": "C", "cluster": "test1-ecs",
+     "service": "test1-ecs", "region": "ap-northeast-1"}
+  ],
+  "gcp": [],
+  "azure": []
+}
+```
+
+`targets.json` is plain text, so an administrator can prepare it once and copy it together with the
+folder — no master password needed to review it.
+
+A minimal ECS-only policy looks like this. Note that the Application Auto Scaling actions need
+`Resource: "*"` (AWS does not support resource-level permissions for them):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["ecs:UpdateService", "ecs:DescribeServices"],
+      "Resource": "arn:aws:ecs:ap-northeast-1:123456789012:service/test1-ecs/test1-ecs"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "application-autoscaling:RegisterScalableTarget",
+        "application-autoscaling:DescribeScalableTargets",
+        "application-autoscaling:DescribeScalingPolicies"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+When a section cannot be listed (missing permission), onoff keeps whatever it could read and writes
+the reason to `logs\onoff-YYYYMMDD.log`; the status bar shows the number of warnings.
 
 ## Package and distribute
 
@@ -188,7 +272,7 @@ Cloud Run and GKE are stopped the same way:
 Long operations (AKS, GKE, EC2) keep running in the background. The status bar shows a spinner and the
 elapsed seconds while the list stays responsive.
 
-![Stopping Azure resources](docs/screenshot/azure_stopping.png)
+![Starting a Compute Engine VM](docs/screenshot/gce_starting.png)
 
 ### Tag filter
 
@@ -197,11 +281,18 @@ resource in the account (useful when some resources cannot carry tags).
 
 ![GCP list without the tag filter](docs/screenshot/gcp_no_filter.png)
 
-### Master password
+**Tools → Tag filter...** changes the key, the value and the exceptions for the whole application:
+resources whose ID contains one of the listed strings are always shown, even with the filter on.
 
-**File → Change master password...** re-encrypts the vault with a new password.
+![Tag filter settings](docs/screenshot/tag_filter.png)
 
-![File menu](docs/screenshot/file_menu.png)
+### Menus
+
+- **File → Change master password...** re-encrypts the vault with a new password; **File → Exit** closes
+  the window.
+- **Tools → Credentials...** adds, edits or deletes an account (the same dialog as the button above).
+- **Tools → Manual targets...** adds resources that the policy does not allow onoff to list.
+- **Tools → Tag filter...** changes the tag filter described above.
 
 ## Supported resources
 
@@ -237,16 +328,18 @@ resource was already stopped before onoff knew about it), onoff applies these de
 
 - **RDS** (auto-starts after 7 days), **API Gateway / ALB / NLB / NAT Gateway / Elastic Beanstalk**, **Cloud SQL**, **Azure SQL / Cosmos DB** cannot be stopped and are not listed.
 - Stopping a **Web App** does not stop billing for its App Service Plan; it is a partial stop.
-- **App Engine**: only manually scaled versions can be stopped. Versions with automatic scaling reject `versions stop`, so onoff reports them as "cannot stop". App Engine versions cannot be tagged, so add the version ID to `filter.always_include` in `config.json` to keep it visible while the tag filter is on.
+- **App Engine**: only manually scaled versions can be stopped. Versions with automatic scaling reject `versions stop`, so onoff reports them as "cannot stop". App Engine versions cannot be tagged, so add the version ID under **Tools → Tag filter... → Always show resources whose ID contains** to keep it visible while the tag filter is on.
 - Lambda has no native "pause": reserved concurrency `0` rejects every invocation.
 - Cloud Run rejects `max-instances=0`, so onoff sets ingress to `internal` instead.
+- Cloud Run validates the runtime service account on every update. Grant `roles/iam.serviceAccountUser` on that service account to the onoff service account; without it stopping fails with `Permission 'iam.serviceAccounts.actAs' denied`.
+- **Cloud Run services created by Cloud Functions (2nd gen)** are managed by Cloud Functions. They can be changed the same way once the permission above is granted, but the next function deploy overwrites the change, and disabling the function is the cleaner stop.
 - GKE: only node pools are scaled; cluster management keeps billing.
 - Stopping is not a complete security control. Combine it with security-group / firewall restrictions and removing public endpoints.
 
 ## Safety
 
 - The tag filter is the main guardrail: only resources tagged `onoff=managed` are shown by default
-- Some resources cannot carry tags (App Engine versions): list their ID in `filter.always_include` inside `onoff_data/config.json`
+- Some resources cannot carry tags (App Engine versions): add their ID under **Tools → Tag filter...** so they stay visible
 - Every action shows a preflight confirmation with counts per resource type
 - Comments are stored in `onoff_data/comments.json`; restore snapshots in `onoff_data/state.json`
 - Nothing is written to `%APPDATA%`
