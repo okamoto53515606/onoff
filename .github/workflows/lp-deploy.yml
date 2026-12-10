@@ -67,6 +67,20 @@ jobs:
           cp docs/screenshot/*.png lp/assets/screenshots/
           ls -1 lp/assets/screenshots/
 
+      - name: CSS のバージョンを HTML に付与
+        shell: bash
+        run: |
+          set -euo pipefail
+          # アセットは max-age=1年 immutable で配信するため、CSS を直しても
+          # ブラウザが古いコピーを使い続ける。内容のハッシュをクエリに付けて
+          # 「CSS が変わったときだけ」URL を変える（CloudFront のキャッシュキーは
+          # クエリを無視するので、CDN 側はそのままヒットする）。
+          V=$(sha256sum lp/assets/style-*.css | awk '{print $1}' | cut -c1-10)
+          echo "CSS version: $V"
+          sed -i -E "s#(/assets/style-[0-9]+\.css)(\?v=[A-Za-z0-9]+)?#\1?v=${V}#g" \
+            lp/index.html lp/jp/index.html lp/404.html
+          grep -rn "style-[0-9]*\.css" lp --include="*.html"
+
       - name: AWS 認証（OIDC）
         uses: aws-actions/configure-aws-credentials@v4
         with:
