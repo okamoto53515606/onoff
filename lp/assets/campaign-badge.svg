@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 68" width="320" height="68" role="img" aria-label="Stop unused servers — onoff campaign">
+  <rect width="320" height="68" rx="10" fill="#12171f"/>
+  <rect x="1" y="1" width="318" height="66" rx="9" fill="none" stroke="#2b3440"/>
+  <g transform="translate(18 18)">
+    <circle cx="16" cy="16" r="15" fill="none" stroke="#4fd1c5" stroke-width="2"/>
+    <path d="M16 6.5v9" fill="none" stroke="#4fd1c5" stroke-width="2.6"
+          stroke-linecap="round"/>
+    <path d="M10.6 10.4A8.2 8.2 0 1 0 21.4 10.4" fill="none" stroke="#4fd1c5"
+          stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+  <text x="62" y="30" fill="#e8eef5" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="15" font-weight="700" letter-spacing="0.3">STOP UNUSED SERVERS</text>
+  <text x="62" y="49" fill="#8b98a8" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="11.5" letter-spacing="0.2">onoff campaign · onoff.okamomedia.tokyo</text>
+</svg>

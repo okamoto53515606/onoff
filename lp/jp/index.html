@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>onoff — 休暇中は使ってないサーバを止めよう！キャンペーン</title>
+<meta name="description" content="onoff は AWS / GCP / Azure の開発・テストサーバを、エンジニアでない人でも一括で停止・起動できる小さな Windows アプリです。休暇中は使ってないサーバを止めよう！キャンペーン（勝手キャンペーン）の公式ページ。">
+<link rel="canonical" href="https://onoff.okamomedia.tokyo/jp/">
+<link rel="alternate" hreflang="en" href="https://onoff.okamomedia.tokyo/">
+<link rel="alternate" hreflang="ja" href="https://onoff.okamomedia.tokyo/jp/">
+<link rel="alternate" hreflang="x-default" href="https://onoff.okamomedia.tokyo/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0b6b7a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="onoff">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:title" content="onoff — 休暇中は使ってないサーバを止めよう！キャンペーン">
+<meta property="og:description" content="使う時だけ電源を on する運用のために。AWS / GCP / Azure の開発・テストサーバを、利用者自身が一括で停止・起動できる Windows アプリです。">
+<meta property="og:url" content="https://onoff.okamomedia.tokyo/jp/">
+<meta property="og:image" content="https://onoff.okamomedia.tokyo/assets/screenshots/gui-aws.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/assets/style-20261201.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://onoff.okamomedia.tokyo/#app",
+      "name": "onoff",
+      "description": "AWS / GCP / Azure の開発・テストサーバを一括で停止・起動する Windows デスクトップアプリ。タグフィルターで対象を絞り、資源ごとのコメントを一覧に表示し、認証情報はマスターパスワードで開く暗号化ストアに保存する。",
+      "applicationCategory": "UtilitiesApplication",
+      "applicationSubCategory": "Cloud resource scheduler",
+      "operatingSystem": "Windows",
+      "softwareVersion": "1.0.1",
+      "inLanguage": "ja",
+      "isAccessibleForFree": true,
+      "license": "https://opensource.org/licenses/MIT",
+      "url": "https://onoff.okamomedia.tokyo/jp/",
+      "downloadUrl": "https://github.com/okamoto53515606/onoff/releases/latest",
+      "codeRepository": "https://github.com/okamoto53515606/onoff",
+      "screenshot": "https://onoff.okamomedia.tokyo/assets/screenshots/gui-aws.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "JPY"
+      },
+      "featureList": [
+        "アカウントごとの一覧と現在の状態表示",
+        "確認ダイアログ付きの一括停止・起動",
+        "タグフィルター（onoff=managed）と資源ごとのコメント",
+        "停止前スナップショットと起動時の復元",
+        "操作後の状態の再確認とログ",
+        "AWS / GCP / Azure を1つのアプリで",
+        "マスターパスワードで開く暗号化ストア",
+        "インストーラー不要のポータブル動作"
+      ],
+      "author": {
+        "@type": "Person",
+        "name": "okamo",
+        "url": "https://www.okamomedia.tokyo/"
+      }
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://onoff.okamomedia.tokyo/#website",
+      "url": "https://onoff.okamomedia.tokyo/jp/",
+      "name": "onoff",
+      "inLanguage": "ja",
+      "publisher": {
+        "@id": "https://onoff.okamomedia.tokyo/#app"
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<a class="skip-link" href="#main">本文へ</a>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/jp/">
+      <img src="/favicon.svg" alt="" width="24" height="24">
+      <span class="brand-text">onoff<small>使ってないサーバを止める</small></span>
+    </a>
+    <a class="btn btn-sm header-cta" href="https://github.com/okamoto53515606/onoff/releases/latest">ダウンロード</a>
+    <nav class="nav" aria-label="サイト内メニュー">
+      <a href="#why">なぜ</a>
+      <a href="#incidents">事例</a>
+      <a href="#how">仕組み</a>
+      <a href="#scenarios">使う人</a>
+      <a href="#download">ダウンロード</a>
+      <a href="/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="wrap">
+    <span class="eyebrow">Windows アプリ ／ AWS・GCP・Azure ／ MIT ライセンス</span>
+    <h1>休暇中は、<span>使ってないサーバを止めよう。</span></h1>
+    <p class="lead">
+      「休暇中は使ってないサーバを止めよう！キャンペーン」<br>
+      勝手に始めた、誰でも参加できる非公式キャンペーンです。
+    </p>
+    <div class="hero-actions">
+      <a class="btn" href="https://github.com/okamoto53515606/onoff/releases/latest">Windows 版をダウンロード</a>
+      <a class="btn btn-ghost" href="#how">使い方を見る</a>
+    </div>
+    <p class="hero-note">zip を解凍するだけ／インストーラー不要／クラウド CLI 不要／利用者ごとにフォルダを配布／MIT ライセンス</p>
+
+    <ul class="kv">
+      <li>
+        <strong>エンジニアでなくても使える</strong>
+        <span>対象にチェックを入れて「選択したものを停止」を押す。作業はそれだけです。</span>
+      </li>
+      <li>
+        <strong>3つのクラウドを1画面で</strong>
+        <span>AWS・GCP・Azure のアカウントが同じ一覧に並びます。</span>
+      </li>
+      <li>
+        <strong>設定はフォルダごと配る</strong>
+        <span>zip を1つ渡すだけ。鍵やパスワードを変えたら、また配り直す。</span>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <p>
+      <strong>いま動いていて、年末まで誰も触らないサーバはどれでしょう。</strong>
+      起動したままの環境は、人がいない間に走査され、攻撃されます。
+      <a href="#checklist">5分でできるチェックリスト</a>
+    </p>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <h2>なぜ、このキャンペーンを始めたか</h2>
+    <p class="lead">
+      本番環境には注意が向きます。開発環境・ステージング環境・検証環境には、ファイアウォールが1つ開き、移行試験のために本番データがコピーされ、
+      夜間の担当者は誰もいません。2週間のあいだに公表された3件のインシデントは、どれもその「テスト環境」から始まっていました。
+    </p>
+
+    <div class="grid grid-3">
+      <div class="card">
+        <span class="num">01</span>
+        <h3>テスト環境は止められないまま残る</h3>
+        <p>
+          2週間の案件のために作り、2年間そのまま置いてある。古い認証情報が有効なまま残り、スナップショットが積み上がり、
+          性能試験のために1回だけ必要だった本番データのコピーが、そのまま残っています。
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">02</span>
+        <h3>インターネットから届いてしまう</h3>
+        <p>
+          外部の開発パートナー用に開けたゲートウェイ、消し忘れたステージングの URL、ルールの緩い管理画面。
+          届いてしまえば、残る防御は「どれだけ早く修正できるか」だけになります。
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">03</span>
+        <h3>攻撃は自動化された</h3>
+        <p>
+          ARTEX のようなエージェント型のフレームワークが、偵察・侵入・横展開・持ち出しを一続きの連鎖として、機械の速度で実行します。
+          「開いている環境を見つける」ことのコストは、もう高くありません。
+        </p>
+      </div>
+    </div>
+
+    <div class="callout callout-warn">
+      <p>
+        <strong>タダで効く対策が1つあります。</strong>
+        停止したサーバには攻撃面がありません。走査もできず、ログインもできず、古いコミットから見つかった認証情報でも何も開きません。
+        「全部止めるか、何もしないか」の二択ではありません。20時に止めて9時に起動するテスト環境は、毎日11時間ぶん露出が短くなります。
+      </p>
+    </div>
+  </div>
+</section>
+
+<section id="incidents" class="section-soft">
+  <div class="wrap">
+    <h2>直近の事例</h2>
+    <p class="lead">
+      いずれも各社が公表したお知らせの要約です（詳細はリンク先をご確認ください）。並べた理由は、共通点が1つあるからです。
+      入口は本番サービスではなく、本番をテストするための環境でした。
+    </p>
+
+    <div class="grid grid-3">
+      <div class="card">
+        <span class="meta-date">2026年12月10日</span>
+        <h3>食べログ（カカクコム）</h3>
+        <p>
+          食べログのサービス開発および動作確認のために社内で使用しているシステムが不正アクセスを受け、個人情報を含むデータの一部が
+          第三者により取得された、または閲覧された可能性があると公表されました。
+        </p>
+        <p>
+          外部の開発パートナーが開発環境へ接続するために公開していたゲートウェイで、IP アドレスによるアクセス制限を回避して侵入し、
+          不正なプログラムを設置。開発環境のデータベースと、検証環境の社内向け API に接続したと説明されています。
+        </p>
+        <p>
+          対象は氏名・メールアドレス・電話番号のいずれかを含むデータが約 8.5 万件（一部は架空の値に加工済み）。
+          本番環境への侵入は確認されていないとのことです。
+        </p>
+        <p class="source">
+          <a href="https://corporate.kakaku.com/news/20261210" rel="noopener">corporate.kakaku.com/news/20261210</a>
+        </p>
+      </div>
+
+      <div class="card">
+        <span class="meta-date">2026年12月4日</span>
+        <h3>楽天証券</h3>
+        <p>
+          ステージング環境（STG 環境）に対して外部から不正アクセスがあり、基幹データベースのソフトウェア更新試験のために保持していた
+          本番データのお客様情報の一部が外部に持ち出された、との第3報です。
+        </p>
+        <p>
+          マスキングしていない本番データを STG 環境に保存しており、STG 環境の一部に WAF を経由しないアクセスを遮断する設定が
+          漏れていました。外部業者提供の API の脆弱性を突かれ、SQL インジェクションで不正なプログラムを埋め込まれています。
+        </p>
+        <p>
+          11月8日に STG 環境から内部へ侵入され、11月11日と11月15〜16日に情報が持ち出されたとのことです。
+        </p>
+        <p class="source">
+          <a href="https://www.rakuten-sec.co.jp/web/info/info20261204-02.html" rel="noopener">rakuten-sec.co.jp/web/info/info20261204-02.html</a>
+        </p>
+      </div>
+
+      <div class="card">
+        <span class="meta-date">2026年11月27日</span>
+        <h3>ZOZOTOWN</h3>
+        <p>
+          ZOZOTOWN のシステム開発に使用する開発環境に第三者が不正にアクセスし、システムの脆弱性を悪用してデータベース上の情報を
+          閲覧・取得していたことが確認された、とのお知らせです。
+        </p>
+        <p>
+          さらに、同環境の管理用ページから取得した認証情報を用いて、実際のサービス提供に使用する本番環境の一部（クラウド上で運用している
+          システムおよび自社サーバー上のデータベース）にも不正にアクセスしていたことが確認されています。
+        </p>
+        <p>
+          発生日は 2026年10月21日とされています。
+        </p>
+        <p class="source">
+          <a href="https://zozo.jp/news/article/501/" rel="noopener">zozo.jp/news/article/501/</a>
+        </p>
+      </div>
+    </div>
+
+    <p class="table-note">
+      要約は位置づけの把握のためのもので、正確な内容は各社の公式なお知らせをご確認ください（更新される場合があります）。
+      記載した各社と当サイトには関係はありません。
+    </p>
+  </div>
+</section>
+
+<section id="artex">
+  <div class="wrap">
+    <h2>「開いている環境」を見つけるコストは、もう下がってしまった</h2>
+    <p class="lead">
+      2026年11月、FBI は自律型ペネトレーションテストのフレームワーク「ARTEX」の概要を公開しました。
+      続く注意喚起では、この種のフレームワークが偵察から情報の持ち出しまでを一続きに実行し、途中で手順を変えながら進む攻撃が説明されています。
+    </p>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>公表資料が挙げている特徴</h3>
+        <ul>
+          <li>偵察・侵害・認証情報の再利用・持ち出しを、人が都度指示せずにつなげて実行する。</li>
+          <li>失敗したリクエストを書き換えて送り直す速度が、人よりはるかに速い。これが検知の手がかりになる。</li>
+          <li>インターネットに公開されたアプリケーション、セルフサービスのポータル、クラウド基盤、パートナーやサプライヤのシステムが優先的な標的とされている。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>テスト環境にとって何が変わるか</h3>
+        <ul>
+          <li>「URL を知られていないから低リスク」は成り立たない。アドレスは推測ではなく走査で見つかる。</li>
+          <li>環境間で使い回した認証情報は、弱い環境を次の環境への入口に変えてしまう。</li>
+          <li>月次のメンテナンス時間にまとめて修正する運用だけでは、速さが足りない。</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="hero-actions">
+      <a class="btn btn-ghost" href="https://www.ic3.gov/PSA/2026/PSA261205" rel="noopener">FBI の注意喚起（2026年12月5日）</a>
+      <a class="btn btn-ghost" href="https://www.ic3.gov/CSA/2026/261113.pdf" rel="noopener">FBI の概要（2026年11月13日）</a>
+      <a class="btn btn-ghost" href="https://aws.amazon.com/jp/blogs/news/amazon-threat-intelligence-observes-threat-actors-running-cybercrime-campaigns-with-artex-ai-agents/" rel="noopener">Amazon Threat Intelligence</a>
+    </p>
+  </div>
+</section>
+
+<section id="idea" class="section-soft">
+  <div class="wrap">
+    <h2>そこで、常時起動の必要がなければ「使う時だけ電源 on」にすればいい</h2>
+    <p class="lead">
+      言いたいことは、それだけです。難しいのは停止そのものではありません。どのクラウドのコンソールにも停止ボタンはあります。
+      難しいのは、「止めていいと分かっている人」と「休暇前の18時30分にその環境の前に座っている人」が違うことで、
+      その座っている人はエンジニアではない、という点です。
+    </p>
+
+    <div class="ba">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="tag tag-ng">onoff がない場合</span>
+          利用者がエンジニアに頼む
+        </div>
+<pre><code><span class="c"># 火曜 18:20、テスト担当が帰る前</span>
+担当者「test-1 と test-2 を止めておいて」
+エンジニア「どれですか」
+担当者「今日使ったやつです」
+エンジニア <span class="bad">（コンソールを開いて推測する）</span>
+<span class="c"># 木曜：起動したままのインスタンスが2台増える</span>
+<span class="c"># 休暇中：誰も気づかない。気づくのは請求書</span></code></pre>
+        <div class="panel-foot">
+          回答が来るのは、相手が帰ったあとです。
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="tag tag-ok">onoff</span>
+          利用者が自分でやる
+        </div>
+<pre><code><span class="c"># 火曜 18:20、同じ担当者</span>
+onoff.exe を開く
+マスターパスワードを入力
+アカウントを選ぶ   onoff-test
+チェック [x] test-1 web    <span class="good"># 管理者が書いたコメント</span>
+チェック [x] test-1 api
+「選択したものを停止」を押す
+<span class="c"># 状態が再確認され、ログに残る</span></code></pre>
+        <div class="panel-foot">
+          同じ20秒。エンジニアも、推測も要りません。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <h2>使い方</h2>
+    <p class="lead">
+      丁寧な作業は管理者が最初に1回だけ。あとはフォルダがインストールのすべてです。
+    </p>
+
+    <ol class="steps">
+      <li>
+        <h3>管理者が、クラウドごとに専用の認証情報を用意する</h3>
+        <p>
+          AWS は一覧・詳細取得・停止・起動だけを持つ IAM ユーザー、GCP は Compute / Cloud Run / App Engine / コンテナのロールを持つ
+          サービスアカウント、Azure はサービスプリンシパル。具体的なポリシーは
+          <a href="https://github.com/okamoto53515606/onoff/blob/main/README.md">README</a> にあります。
+        </p>
+      </li>
+      <li>
+        <h3>停止してよい資源にタグを付け、1つずつコメントを書く</h3>
+        <p>
+          <code>onoff=managed</code> を付けた資源だけが一覧に出ます（タグフィルターは既定で有効）。タグ以上に大事なのがコメントです。
+          利用者が「停止」を押す前に読むのは、この行です。
+        </p>
+      </li>
+      <li>
+        <h3>フォルダを渡す</h3>
+        <p>
+          認証情報は <code>onoff_data\vault.dat</code> に Argon2id と AES-GCM で暗号化して保存され、マスターパスワードで開きます。
+          フォルダごと利用者の PC にコピーし、パスワードを伝えます。インストーラーもレジストリも使いません。
+        </p>
+      </li>
+      <li>
+        <h3>利用者が、必要なものを止めて、必要なものを起動する</h3>
+        <p>
+          アカウントごとの一覧に、種別・リージョン・現在の状態・コメントが並びます。「選択したものを停止」「選択したものを起動」は、
+          チェックした資源すべてに対して、何が変わるかの確認をはさんでから実行します。
+        </p>
+      </li>
+      <li>
+        <h3>設定は復元され、結果は確認される</h3>
+        <p>
+          停止の前に、失われやすい設定（ECS の最小・最大キャパシティ、Lambda の予約同時実行数、Cloud Run の ingress、
+          App Service の状態）を記録し、起動時に戻します。操作のたびに状態を読み直し、<code>logs\onoff-YYYYMMDD.log</code> に残します。
+        </p>
+      </li>
+    </ol>
+
+    <div class="callout">
+      <p>
+        <strong>構成が変わったら、フォルダを配り直す。</strong>
+        アカウントの追加、キーのローテーション、マスターパスワードの変更。設定はフォルダと一緒に移動するので、再配布はファイルのコピーです。
+        更新するサーバも、配るエージェントもありません。
+      </p>
+    </div>
+  </div>
+</section>
+
+<section id="scenarios" class="section-soft">
+  <div class="wrap">
+    <h2>こんな使い方</h2>
+    <div class="grid grid-3">
+      <div class="card">
+        <span class="num">01</span>
+        <h3>システム管理者</h3>
+        <p>
+          長期休暇の前に、止められるサーバをすべて停止します。インターネットに公開しているテスト環境は、とくに優先します。
+          休暇明けの朝に、同じ一覧をまとめて起動。停止が日常になれば、「止めたら起動しなくなるかも」という恐怖も薄れます。
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">02</span>
+        <h3>テスター担当</h3>
+        <p>
+          今日のテストに必要な複数のサーバを、業務開始時に一括で起動。帰宅時に一括で停止。
+          毎日同じ顔ぶれなので、1週間で習慣になります。
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">03</span>
+        <h3>経理担当</h3>
+        <p>
+          請求書処理のように、実質月に数回しか使わないサーバ。業務を始めるときに起動し、終わったら停止。
+          そのサーバが存在することを、誰も覚えておかなくてよくなります。
+        </p>
+      </div>
+    </div>
+
+    <p class="table-note">
+      セキュリティリスクの低減と費用の削減は、同じ操作から生まれます。2回目の休暇が1回目より楽になるのは、習慣があるからです。
+    </p>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>できること</h2>
+    <div class="grid grid-3">
+      <div class="card">
+        <span class="num">01</span>
+        <h3>アカウントごとの一覧</h3>
+        <p>
+          EC2、ECS サービス、Lambda、GCE、Cloud Run、App Engine のバージョン、GKE ノードプール、Azure VM、AKS、Container Apps、Web Apps。
+          チェックボックス・種別・リージョン・状態・コメントが並びます。
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">02</span>
+        <h3>タグフィルター（既定で有効）</h3>
+        <p>
+          既定は <code>onoff=managed</code>。<em>ツール → タグフィルター...</em> でキーと値を変えたり、特定の資源だけ常に表示したりできます。
+          アカウント内のすべてを見たいときは、切り替え1つで表示できます。
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">03</span>
+        <h3>停止前のスナップショット</h3>
+        <p>
+          最小・最大キャパシティ、予約同時実行数、ingress、アプリの状態を停止前に記録し、起動時に復元します。
+          一括停止が、オートスケーリングの設定を黙って壊すことはありません。
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">04</span>
+        <h3>確認してから、ログに残す</h3>
+        <p>
+          操作のたびに状態を読み直し、結果を <code>logs\onoff-YYYYMMDD.log</code> に書き出します。
+          一覧の取得に失敗したときは、空の一覧としてではなく、エラーとして表示します。
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">05</span>
+        <h3>制限されたポリシーでも使える</h3>
+        <p>
+          List 系が許可されず、特定 ARN への停止・起動だけが許可されている場合は、その資源を手動ターゲットとして登録できます。
+          <code>onoff_data\targets.json</code> はテキストなので、マスターパスワードなしで準備・確認できます。
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">06</span>
+        <h3>ポータブルで暗号化</h3>
+        <p>
+          レジストリも AppData も使いません。認証情報は Argon2id と AES-GCM のストアに保存し、マスターパスワードで開きます。
+          パスワード自体は保存しません。アンインストールはフォルダを消すだけです。
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="screens" class="section-soft">
+  <div class="wrap">
+    <h2>画面</h2>
+    <div class="figures">
+      <figure>
+        <img src="/assets/screenshots/gui-aws.png" alt="onoff のメイン画面。AWS の資源がチェックボックス・種別・リージョン・状態・コメントの列で並び、「選択したものを停止」「選択したものを起動」「すべて選択」のボタンがある。" loading="lazy" width="1252" height="715">
+        <figcaption>アカウントごとの一覧。利用者が頼りにするのはコメントの列です。</figcaption>
+      </figure>
+      <figure>
+        <img src="/assets/screenshots/aws_stop_confirm.png" alt="停止前の確認ダイアログ。停止する資源の件数が要約されている。" loading="lazy" width="1252" height="715">
+        <figcaption>停止は、実行したあとではなく、実行する前に要約されます。</figcaption>
+      </figure>
+    </div>
+    <div class="figure-single">
+      <figure>
+        <img src="/assets/screenshots/tag_filter.png" alt="タグフィルターのダイアログ。タグのキー、値、例外の入力欄がある。" loading="lazy" width="601" height="402">
+        <figcaption>タグフィルター。タグの付いていない本番資源は一覧に出ません。</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="checklist">
+  <div class="wrap">
+    <h2>帰る前の5分</h2>
+    <p class="lead">
+      このキャンペーンは、わざと要求が少ないです。休暇の前に1回、休暇のあとに1回だけ。
+    </p>
+    <ol class="steps">
+      <li>
+        <h3>インターネットから届く開発・ステージング・検証環境を書き出す</h3>
+        <p>DNS 名があるものだけではありません。パートナー用に開けたゲートウェイや管理画面も含めます。</p>
+      </li>
+      <li>
+        <h3>止めてよい資源にタグを付ける</h3>
+        <p><code>onoff=managed</code>。タグの付いていない資源は、誤って止まることはありません。</p>
+      </li>
+      <li>
+        <h3>資源ごとにコメントを1行書く</h3>
+        <p>「test-1 web — QA チームが使用」「請求書バッチ — 経理、月数回」。次にこの一覧を開く人は、この一覧を初めて見ます。</p>
+      </li>
+      <li>
+        <h3>一晩動かす必要のないものを止める</h3>
+        <p>インターネットに公開しているものから。ノート PC を閉じる前に、資源ごとのログの行を確認します。</p>
+      </li>
+      <li>
+        <h3>休暇明けの朝、同じ一覧を起動する</h3>
+        <p>この手順があるから習慣が信頼されます。起動が面倒だと、この手順から省略されます。</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section id="download" class="section-soft">
+  <div class="wrap">
+    <h2>ダウンロードと初回起動</h2>
+    <p class="lead">
+      配布は GitHub Releases です。コード署名をしていないため、Windows の警告が初回だけ表示されます。
+    </p>
+
+    <div class="figure-single">
+      <figure>
+        <img src="/assets/screenshots/smartscreen.png" alt="「Windows によって PC が保護されました」という SmartScreen の警告画面。「詳細情報」の位置が示されている。" loading="lazy" width="651" height="272">
+        <figcaption><strong>詳細情報</strong> をクリックし、<strong>実行</strong> を選びます。2回目以降は表示されません。</figcaption>
+      </figure>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>警告が出る理由</h3>
+        <p>
+          コード署名証明書を使っていないためです。無償のツールとしてのコスト判断であり、バイナリの性質を示すものではありません。
+          中身を確認したい場合や自分でビルドする場合は、リポジトリで <code>uv run python build.py</code> を実行すると同じ zip ができます。
+        </p>
+      </div>
+      <div class="card">
+        <h3>毎月、自動で作り直しています</h3>
+        <p>
+          月次で GitHub Actions が依存を最新化し、ユニットテストと <code>pip-audit</code> を実行します。
+          どちらも通ったときだけパッチバージョンを上げてビルドし、リリースします。落ちた場合はリリースされません。
+          同じ検査は push と pull request でも実行されます。
+        </p>
+      </div>
+    </div>
+
+    <p class="hero-actions">
+      <a class="btn" href="https://github.com/okamoto53515606/onoff/releases/latest">最新リリース</a>
+      <a class="btn btn-ghost" href="https://github.com/okamoto53515606/onoff/blob/main/README.md">README</a>
+      <a class="btn btn-ghost" href="https://github.com/okamoto53515606/onoff/issues">Issues（不具合・要望）</a>
+    </p>
+  </div>
+</section>
+
+<section id="badge">
+  <div class="wrap">
+    <h2>社内に貼って広める</h2>
+    <p class="lead">
+      バッジは自由に使えます。社内 Wiki や README に貼ってもらえれば、それだけで参加表明になります。
+    </p>
+    <div class="figure-single">
+      <figure>
+        <img src="/assets/campaign-badge.svg" alt="Stop unused servers — onoff campaign" width="320" height="68">
+        <figcaption>キャンペーンのバッジ（SVG）。リンク先はご自由に。</figcaption>
+      </figure>
+    </div>
+<pre><code><span class="c">&lt;!-- 社内 Wiki / README に貼る場合 --&gt;</span>
+&lt;a href="https://onoff.okamomedia.tokyo/jp/"&gt;
+  &lt;img src="https://onoff.okamomedia.tokyo/assets/campaign-badge.svg"
+       alt="休暇中は使ってないサーバを止めよう！" width="320" height="68"&gt;
+&lt;/a&gt;</code></pre>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>よくある質問</h2>
+    <div class="faq-list">
+      <details class="faq" open>
+        <summary>何かを削除しますか？</summary>
+        <div class="answer">
+          <p>
+            いいえ。onoff が呼ぶのは各クラウドの停止と起動だけです。インスタンスやサービス、ボリュームはそのまま残ります。
+            停止の前に、失われやすい設定（ECS の最小・最大キャパシティ、Lambda の予約同時実行数、Cloud Run の ingress、
+            App Service の状態）を記録し、起動時に戻します。
+          </p>
+        </div>
+      </details>
+      <details class="faq">
+        <summary>エンジニアでない人に本当に使えますか？</summary>
+        <div class="answer">
+          <p>
+            そこが目的です。利用者はアプリを開き、マスターパスワードを入力し、アカウントを選び、資源にチェックを入れて
+            「選択したものを停止」「選択したものを起動」を押すだけです。クラウド CLI も、ターミナルも、WSL も要りません。
+            管理者が資源ごとに短いコメントを書いておけば、一覧は識別子の羅列ではなく、マシンの一覧として読めます。
+          </p>
+        </div>
+      </details>
+      <details class="faq">
+        <summary>どんな権限が必要ですか？</summary>
+        <div class="answer">
+          <p>
+            一覧・詳細取得・停止・起動と、キャパシティ設定の保存と復元に必要な数個の呼び出しだけです。
+            README に、AWS の最小権限ポリシー、GCP のサービスアカウントに付けるロール、Azure のサービスプリンシパルを載せています。
+            停止・起動だけを許可し List 系を許可しないポリシーの場合は、その資源を手動ターゲットとして登録できます。
+          </p>
+        </div>
+      </details>
+      <details class="faq">
+        <summary>初回起動で「Windows によって PC が保護されました」と出ます。大丈夫ですか？</summary>
+        <div class="answer">
+          <p>
+            コード署名をしていないため表示されます。<strong>詳細情報</strong> → <strong>実行</strong> で起動でき、2回目以降は表示されません。
+            判断材料として、GitHub Actions が毎月ソースからビルドし、ユニットテストと依存の脆弱性検査を通したものだけを公開しています。
+            配布物は GitHub Releases からのみ提供しています。
+          </p>
+        </div>
+      </details>
+      <details class="faq">
+        <summary>クラウド事業者がやっている公式キャンペーンですか？</summary>
+        <div class="answer">
+          <p>
+            いいえ。onoff の作者が勝手に始めた非公式のキャンペーンです。onoff は個人の独立したプロジェクトであり、
+            Amazon Web Services、Google Cloud、Microsoft Azure とは関係ありません。
+          </p>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<div class="cta">
+  <div class="wrap">
+    <h2>休暇の前に、使ってないサーバを止めよう。</h2>
+    <p class="lead">露出する環境が減り、請求が下がり、あとから説明するものが1つ減ります。</p>
+    <div class="cta-actions">
+      <a class="btn" href="https://github.com/okamoto53515606/onoff/releases/latest">Windows 版をダウンロード</a>
+      <a class="btn btn-ghost" href="https://github.com/okamoto53515606/onoff">GitHub</a>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p class="disclaimer">
+      onoff は個人が開発している非公式のプロジェクトです。Amazon Web Services、Google Cloud、Microsoft Azure、および本事例に記載した各社とは
+      関係ありません。製品名・商標は各社に帰属します。事例の要約は各社の公式なお知らせへのリンクを伴うもので、背景の説明のみを目的としています。
+      「休暇中は使ってないサーバを止めよう！キャンペーン」は、作者が勝手に始めた非公式のキャンペーンです。
+    </p>
+    <p class="footer-meta">
+      <a href="https://github.com/okamoto53515606/onoff">GitHub</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://github.com/okamoto53515606/onoff/releases">リリース</a>
+      <span aria-hidden="true">·</span>
+      <a href="/llms.txt">llms.txt</a>
+      <span aria-hidden="true">·</span>
+      <a href="/" hreflang="en" lang="en">English</a>
+      <span aria-hidden="true">·</span>
+      <span>MIT License</span>
+      <span aria-hidden="true">·</span>
+      <span>© 2026 okamo</span>
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>

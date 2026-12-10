@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>onoff — Stop the servers you are not using</title>
+<meta name="description" content="onoff is a small Windows app that lets anyone stop and start development and test servers across AWS, GCP and Azure. Switch off what nobody uses during the holidays — before someone else finds it.">
+<link rel="canonical" href="https://onoff.okamomedia.tokyo/">
+<link rel="alternate" hreflang="en" href="https://onoff.okamomedia.tokyo/">
+<link rel="alternate" hreflang="ja" href="https://onoff.okamomedia.tokyo/jp/">
+<link rel="alternate" hreflang="x-default" href="https://onoff.okamomedia.tokyo/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0b6b7a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="onoff">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:title" content="onoff — Stop the servers you are not using">
+<meta property="og:description" content="Bulk stop and start of development and test servers across AWS, GCP and Azure — from one small Windows app that non-engineers can use.">
+<meta property="og:url" content="https://onoff.okamomedia.tokyo/">
+<meta property="og:image" content="https://onoff.okamomedia.tokyo/assets/screenshots/gui-aws.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/assets/style-20261201.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://onoff.okamomedia.tokyo/#app",
+      "name": "onoff",
+      "description": "A small Windows desktop app that stops and starts development and test servers in bulk across AWS, GCP and Azure. Resources are found by a tag filter, each one carries a comment written by an administrator, and the credentials are stored in an encrypted vault opened with a master password.",
+      "applicationCategory": "UtilitiesApplication",
+      "applicationSubCategory": "Cloud resource scheduler",
+      "operatingSystem": "Windows",
+      "softwareVersion": "1.0.1",
+      "inLanguage": "en",
+      "isAccessibleForFree": true,
+      "license": "https://opensource.org/licenses/MIT",
+      "url": "https://onoff.okamomedia.tokyo/",
+      "downloadUrl": "https://github.com/okamoto53515606/onoff/releases/latest",
+      "codeRepository": "https://github.com/okamoto53515606/onoff",
+      "screenshot": "https://onoff.okamomedia.tokyo/assets/screenshots/gui-aws.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "JPY"
+      },
+      "featureList": [
+        "One list per cloud account with live status",
+        "Bulk stop and start with a confirmation",
+        "Tag filter (onoff=managed) and per-resource comments",
+        "Pre-stop snapshots restored on start",
+        "Status verified again after every action",
+        "AWS, GCP and Azure in one app",
+        "Encrypted vault with a master password",
+        "Portable folder, no installer"
+      ],
+      "author": {
+        "@type": "Person",
+        "name": "okamo",
+        "url": "https://www.okamomedia.tokyo/"
+      }
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://onoff.okamomedia.tokyo/#website",
+      "url": "https://onoff.okamomedia.tokyo/",
+      "name": "onoff",
+      "inLanguage": "en",
+      "publisher": {
+        "@id": "https://onoff.okamomedia.tokyo/#app"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://onoff.okamomedia.tokyo/#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Does onoff delete anything?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. onoff only calls the provider's Stop and Start operations. Instances, services and volumes stay in place. Before stopping, it records the settings that would otherwise be lost (ECS min/max capacity, Lambda reserved concurrency, Cloud Run ingress, App Service state) and restores them on start."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can a non-engineer really use it?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "That is the point. The end user opens the app, enters the master password, picks an account, ticks the resources and presses Stop selected or Start selected. No cloud CLI, no terminal and no WSL is required. Administrators write a short comment on each resource so the list reads like a list of machines rather than a list of identifiers."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which permissions does it need?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Only list, describe, stop and start, plus the few calls needed to snapshot and restore capacity settings. The README contains a least-privilege IAM policy for AWS, the roles for a GCP service account and the Azure service principal. If a policy allows Stop and Start but not the List calls, those resources can be added by hand as manual targets."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Why does Windows show a warning on first run?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The build is not code signed. Choose More info and then Run; the warning does not appear again. To make this less of a leap of faith, a GitHub Actions workflow rebuilds from source every month, runs the unit tests and a dependency audit, and only publishes when they pass."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <img src="/favicon.svg" alt="" width="24" height="24">
+      <span class="brand-text">onoff<small>stop unused servers</small></span>
+    </a>
+    <a class="btn btn-sm header-cta" href="https://github.com/okamoto53515606/onoff/releases/latest">Download</a>
+    <nav class="nav" aria-label="Site menu">
+      <a href="#why">Why</a>
+      <a href="#incidents">Incidents</a>
+      <a href="#how">How it works</a>
+      <a href="#scenarios">Who uses it</a>
+      <a href="#download">Download</a>
+      <a href="/jp/" hreflang="ja" lang="ja">日本語</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="wrap">
+    <span class="eyebrow">Windows desktop app · AWS / GCP / Azure · MIT license</span>
+    <h1>Stop the servers you are <span>not using.</span></h1>
+    <p class="lead">
+      The “switch off what nobody is using during the holidays” campaign.<br>
+      Self-appointed, unsponsored, and open to everyone.
+    </p>
+    <div class="hero-actions">
+      <a class="btn" href="https://github.com/okamoto53515606/onoff/releases/latest">Download for Windows</a>
+      <a class="btn btn-ghost" href="#how">See how it works</a>
+    </div>
+    <p class="hero-note">Portable zip / no installer / no cloud CLI / one folder per user / MIT license</p>
+
+    <ul class="kv">
+      <li>
+        <strong>For non-engineers</strong>
+        <span>Tick the machines, press Stop selected. That is the whole workflow.</span>
+      </li>
+      <li>
+        <strong>Three clouds, one list</strong>
+        <span>AWS, GCP and Azure accounts sit side by side in the same window.</span>
+      </li>
+      <li>
+        <strong>The folder is the configuration</strong>
+        <span>Hand over one zip. Re-hand it when keys or passwords change.</span>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <p>
+      <strong>What is running right now that nobody will touch until January?</strong>
+      Every environment that is left on is an environment that can be reached, scanned and exploited while the office is empty.
+      <a href="#checklist">Five-minute checklist</a>
+    </p>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <h2>Why this campaign exists</h2>
+    <p class="lead">
+      Production gets attention. Development, staging and verification environments get a firewall rule, a copy of production data for a migration test,
+      and no one on duty at night. Three incidents announced within two weeks of each other all started in exactly that kind of environment.
+    </p>
+
+    <div class="grid grid-3">
+      <div class="card">
+        <span class="num">01</span>
+        <h3>Test environments do not get switched off</h3>
+        <p>
+          They are built for a two-week project and kept for two years. Old credentials stay valid, snapshots pile up, and the copy of the
+          production database that was needed for one performance test is still there.
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">02</span>
+        <h3>They are reachable from the internet</h3>
+        <p>
+          A gateway for an external development partner, a staging URL that was never taken down, an admin page with a weak rule.
+          The moment the environment is reachable, the only remaining protection is how quickly it is patched.
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">03</span>
+        <h3>Attacks are now automated</h3>
+        <p>
+          Agentic frameworks such as ARTEX run reconnaissance, exploitation, lateral movement and exfiltration as one chain, at machine speed.
+          Finding an open environment is no longer the expensive part.
+        </p>
+      </div>
+    </div>
+
+    <div class="callout callout-warn">
+      <p>
+        <strong>The one control that costs nothing.</strong>
+        A stopped server has no attack surface. It cannot be scanned, it cannot be logged into, and a credential found in an old commit
+        opens nothing. You do not have to choose between shutting everything down and doing nothing — a test environment that is stopped
+        from 20:00 to 09:00 is exposed for 11 hours fewer every day.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section id="incidents" class="section-soft">
+  <div class="wrap">
+    <h2>Recent incidents, in the open</h2>
+    <p class="lead">
+      These are public notices from the companies involved, summarised and linked. They are listed because of one shared detail:
+      in each case the entry point was not the production service. It was an environment built to test it.
+    </p>
+
+    <div class="grid grid-3">
+      <div class="card">
+        <span class="meta-date">10 December 2026</span>
+        <h3>Tabelog (Kakaku.com)</h3>
+        <p>
+          An internal system used for the development and operation checks of Tabelog was accessed without authorisation.
+          The attacker bypassed IP-address restrictions on a gateway that had been published so an external development partner could reach
+          the development environment, then placed a program on it and connected to the development database and an internal API in the
+          verification environment.
+        </p>
+        <p>
+          About 85,000 records containing a name, email address or phone number, part of it already replaced with dummy values.
+          Production was not affected.
+        </p>
+        <p class="source">
+          <a href="https://corporate.kakaku.com/news/20261210" rel="noopener">corporate.kakaku.com/news/20261210</a>
+        </p>
+      </div>
+
+      <div class="card">
+        <span class="meta-date">4 December 2026</span>
+        <h3>Rakuten Securities</h3>
+        <p>
+          A staging environment was accessed from outside and part of the customer data stored there was taken.
+          Unmasked production data had been kept in the staging environment to test a database upgrade, and the web application firewall was
+          not applied to one part of it. A vulnerability in an API supplied by an external vendor was exploited with SQL injection.
+        </p>
+        <p>
+          The attacker moved into the internal network on 8 November and took data on 11 and 15–16 November. Intrusion into the production
+          database was not confirmed.
+        </p>
+        <p class="source">
+          <a href="https://www.rakuten-sec.co.jp/web/info/info20261204-02.html" rel="noopener">rakuten-sec.co.jp/web/info/info20261204-02.html</a>
+        </p>
+      </div>
+
+      <div class="card">
+        <span class="meta-date">27 November 2026</span>
+        <h3>ZOZOTOWN</h3>
+        <p>
+          A third party accessed the development environment used for ZOZOTOWN and read and retrieved information from its database.
+          Credentials taken from the administrative page of that same environment were then used to reach part of the production
+          environment — cloud-hosted systems and databases on the company's own servers.
+        </p>
+        <p>
+          The intrusion is reported to have started on 21 October 2026.
+        </p>
+        <p class="source">
+          <a href="https://zozo.jp/news/article/501/" rel="noopener">zozo.jp/news/article/501/</a>
+        </p>
+      </div>
+    </div>
+
+    <p class="table-note">
+      Summaries are for orientation only; the official notices are the authoritative source and may be updated.
+      No relationship with the companies named above is implied.
+    </p>
+  </div>
+</section>
+
+<section id="artex">
+  <div class="wrap">
+    <h2>The cost of finding an open environment has collapsed</h2>
+    <p class="lead">
+      In November 2026 the FBI published an overview of ARTEX, an autonomous penetration-testing framework that criminal actors had begun to
+      operate. A follow-up public service announcement describes attacks in which the framework carries an intrusion from reconnaissance to
+      data exfiltration, adapting as it goes.
+    </p>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>What the alerts say</h3>
+        <ul>
+          <li>Agentic frameworks chain reconnaissance, exploitation, credential reuse and exfiltration without a human driving each step.</li>
+          <li>Speed and retries are the tell: failed requests are modified and re-sent far faster than a person would.</li>
+          <li>Organisations operating internet-exposed applications, self-service portals, cloud infrastructure and partner systems are named as the priority targets.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>What it changes for a test environment</h3>
+        <ul>
+          <li>An exposed staging URL is not “low risk because nobody knows the address”. Addresses are found by scanning, not by guessing.</li>
+          <li>A credential reused between environments turns one weak environment into an entry point for the next one.</li>
+          <li>Patching on a monthly maintenance window is no longer a fast enough answer on its own.</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="hero-actions">
+      <a class="btn btn-ghost" href="https://www.ic3.gov/PSA/2026/PSA261205" rel="noopener">FBI PSA, 5 December 2026</a>
+      <a class="btn btn-ghost" href="https://www.ic3.gov/CSA/2026/261113.pdf" rel="noopener">FBI flash, 13 November 2026</a>
+      <a class="btn btn-ghost" href="https://aws.amazon.com/jp/blogs/news/amazon-threat-intelligence-observes-threat-actors-running-cybercrime-campaigns-with-artex-ai-agents/" rel="noopener">Amazon Threat Intelligence</a>
+    </p>
+  </div>
+</section>
+
+<section id="idea" class="section-soft">
+  <div class="wrap">
+    <h2>So: if it is not needed at 2 a.m., it does not need to run at 2 a.m.</h2>
+    <p class="lead">
+      That is the whole idea. The difficulty is not the stopping — every cloud console has a stop button.
+      The difficulty is that the people who know an environment can be stopped are not the people who are sitting in front of it at 18:30
+      on the last day before a holiday, and the people who are sitting in front of it are not engineers.
+    </p>
+
+    <div class="ba">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="tag tag-ng">Without onoff</span>
+          The end user asks an engineer
+        </div>
+<pre><code><span class="c"># Tuesday 18:20, tester going home</span>
+tester: "can you stop test-1 and test-2?"
+engineer: "which ones exactly?"
+tester: "the ones I used today"
+engineer: <span class="bad">(opens console, guesses)</span>
+<span class="c"># Thursday: two more instances left running</span>
+<span class="c"># Holiday: nobody notices until the bill</span></code></pre>
+        <div class="panel-foot">
+          The answer arrives after the person has already left.
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="tag tag-ok">onoff</span>
+          The end user does it
+        </div>
+<pre><code><span class="c"># Tuesday 18:20, same tester</span>
+open  onoff.exe
+enter the master password
+choose account   onoff-test
+tick   [x] test-1 web       <span class="good"># comment from the admin</span>
+tick   [x] test-1 api
+press  Stop selected
+<span class="c"># status is verified again and written to logs</span></code></pre>
+        <div class="panel-foot">
+          Same 20 seconds, no engineer, no guessing.
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="lead">
+      The administrator does the careful part once. After that, the folder is the whole installation.
+    </p>
+
+    <ol class="steps">
+      <li>
+        <h3>The administrator prepares a separate identity per cloud</h3>
+        <p>
+          An IAM user with only the list, describe, stop and start actions for AWS; a service account with the compute, Cloud Run, App Engine and
+          container roles for GCP; a service principal for Azure. The exact policies are in the
+          <a href="https://github.com/okamoto53515606/onoff/blob/main/README.md">README</a>.
+        </p>
+      </li>
+      <li>
+        <h3>Resources are marked, and each one gets a comment</h3>
+        <p>
+          Tag what may be stopped with <code>onoff=managed</code>. The tag filter is on by default, so production resources that are not tagged
+          never appear in the list. The comment matters more than the tag: it is what the end user reads before pressing Stop.
+        </p>
+      </li>
+      <li>
+        <h3>The folder is handed over</h3>
+        <p>
+          Credentials live in <code>onoff_data\vault.dat</code>, encrypted with Argon2id and AES-GCM and opened with a master password.
+          Copy the whole folder to the user's PC and give them the password. No installer and no registry entries.
+        </p>
+      </li>
+      <li>
+        <h3>The user stops and starts what they need</h3>
+        <p>
+          One list per account, with type, region, live status and comment. Stop selected and Start selected apply to everything ticked, after a
+          confirmation that summarises what is about to change.
+        </p>
+      </li>
+      <li>
+        <h3>State is restored, and the result is verified</h3>
+        <p>
+          Before a stop, capacity settings that would otherwise be lost are recorded — ECS min/max capacity, Lambda reserved concurrency,
+          Cloud Run ingress, App Service state — and put back on start. Every action is verified again and written to
+          <code>logs\onoff-YYYYMMDD.log</code>.
+        </p>
+      </li>
+    </ol>
+
+    <div class="callout">
+      <p>
+        <strong>When something changes, hand the folder over again.</strong>
+        A new account, a rotated key, a new master password: the configuration still travels with the folder, so re-distributing is a file copy.
+        There is no server to update and no agent to deploy.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section id="scenarios" class="section-soft">
+  <div class="wrap">
+    <h2>Who actually uses it</h2>
+    <div class="grid grid-3">
+      <div class="card">
+        <span class="num">01</span>
+        <h3>System administrator</h3>
+        <p>
+          Before a long holiday: stop everything that can be stopped, and treat internet-facing test systems as the first priority.
+          On the first morning back: start the same list. Because stopping is routine, nobody develops a fear of it.
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">02</span>
+        <h3>Tester</h3>
+        <p>
+          Start the servers needed for today's test in one action at the start of the day, stop them all on the way home.
+          The set is the same every day, so the habit forms in a week.
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">03</span>
+        <h3>Back office</h3>
+        <p>
+          A server used a few times a month — invoice processing, a batch import — is started when the work starts and stopped when it ends.
+          Nobody has to remember that it exists.
+        </p>
+      </div>
+    </div>
+
+    <p class="table-note">
+      Lower security risk and a lower bill come from the same action. The habit is what makes the second holiday easier than the first.
+    </p>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>What is in the box</h2>
+    <div class="grid grid-3">
+      <div class="card">
+        <span class="num">01</span>
+        <h3>One list per account</h3>
+        <p>
+          EC2, ECS services, Lambda, GCE, Cloud Run, App Engine versions, GKE node pools, Azure VMs, AKS, Container Apps and Web Apps.
+          Checkbox, type, region, live status and comment.
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">02</span>
+        <h3>Tag filter, on by default</h3>
+        <p>
+          <code>onoff=managed</code> out of the box. Change the key and the value, or keep specific resources visible, in
+          <em>Tools → Tag filter...</em>. A switch shows everything in the account when you really need it.
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">03</span>
+        <h3>Snapshots before stopping</h3>
+        <p>
+          Min/max capacity, reserved concurrency, ingress settings and app state are captured before a stop and restored on start, so a bulk
+          stop does not quietly flatten an autoscaling configuration.
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">04</span>
+        <h3>Verified, then logged</h3>
+        <p>
+          The status is read again after every action and the result is written to <code>logs\onoff-YYYYMMDD.log</code>.
+          A listing error is reported instead of being shown as an empty list.
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">05</span>
+        <h3>Restricted policies still work</h3>
+        <p>
+          If a policy allows Stop and Start on one ARN but not the List calls, add that resource as a manual target.
+          <code>onoff_data\targets.json</code> is plain text, so it can be prepared and reviewed without the master password.
+        </p>
+      </div>
+      <div class="card">
+        <span class="num">06</span>
+        <h3>Portable and encrypted</h3>
+        <p>
+          No registry, no AppData. Credentials sit in an Argon2id and AES-GCM vault unlocked by a master password; the password itself is
+          never stored. Deleting the app is deleting the folder.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="screens" class="section-soft">
+  <div class="wrap">
+    <h2>Screens</h2>
+    <div class="figures">
+      <figure>
+        <img src="/assets/screenshots/gui-aws.png" alt="The onoff main window: a list of AWS resources with checkboxes, type, region, status and comment, and buttons for Stop selected, Start selected and Select all." loading="lazy" width="1252" height="715">
+        <figcaption>The list for one account. The comment column is the part end users rely on.</figcaption>
+      </figure>
+      <figure>
+        <img src="/assets/screenshots/aws_stop_confirm.png" alt="The confirmation dialog before stopping, summarising how many resources will be stopped." loading="lazy" width="1252" height="715">
+        <figcaption>A stop is summarised before it happens, not after.</figcaption>
+      </figure>
+    </div>
+    <div class="figure-single">
+      <figure>
+        <img src="/assets/screenshots/tag_filter.png" alt="The tag filter dialog with the tag key, tag value and an exceptions field." loading="lazy" width="601" height="402">
+        <figcaption>Tag filter. Untagged production resources stay out of the list.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="checklist">
+  <div class="wrap">
+    <h2>Five minutes before you leave</h2>
+    <p class="lead">
+      The campaign is deliberately undemanding. Do this once before the holidays and once after.
+    </p>
+    <ol class="steps">
+      <li>
+        <h3>Write down every internet-facing development, staging and verification environment</h3>
+        <p>Not just the ones with a DNS name. Include the gateways opened for partners and the admin pages.</p>
+      </li>
+      <li>
+        <h3>Tag what may be stopped</h3>
+        <p><code>onoff=managed</code>. Anything untagged cannot be stopped by mistake.</p>
+      </li>
+      <li>
+        <h3>Write one comment per resource</h3>
+        <p>“test-1 web — used by QA team”, “invoice batch — finance, a few times a month”. The next person to open the app has never seen this list.</p>
+      </li>
+      <li>
+        <h3>Stop everything that does not need to run overnight</h3>
+        <p>Start with the internet-facing systems. Check the log line for each resource before you close the laptop.</p>
+      </li>
+      <li>
+        <h3>Start the same list on the first morning back</h3>
+        <p>This is the step that makes people trust the habit — and the step that is skipped if starting is awkward.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section id="download" class="section-soft">
+  <div class="wrap">
+    <h2>Download and first run</h2>
+    <p class="lead">
+      Downloads are published on GitHub Releases. The app is not code signed, so Windows shows a warning once.
+    </p>
+
+    <div class="figure-single">
+      <figure>
+        <img src="/assets/screenshots/smartscreen.png" alt="The Windows SmartScreen dialog reading “Windows protected your PC”, with the More info link highlighted." loading="lazy" width="651" height="272">
+        <figcaption>Choose <strong>More info</strong>, then <strong>Run</strong>. The warning does not appear again.</figcaption>
+      </figure>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>Why the warning appears</h3>
+        <p>
+          No code-signing certificate is used. That is a cost decision for a free tool, not a statement about the binary.
+          You can check the contents or build it yourself: <code>uv run python build.py</code> in the repository produces the same zip.
+        </p>
+      </div>
+      <div class="card">
+        <h3>Rebuilt every month</h3>
+        <p>
+          A scheduled GitHub Actions workflow refreshes the dependencies, runs the unit tests and <code>pip-audit</code>, and only then bumps
+          the patch version, builds and publishes a release. If a check fails, nothing is released. The same checks run on every push and pull request.
+        </p>
+      </div>
+    </div>
+
+    <p class="hero-actions">
+      <a class="btn" href="https://github.com/okamoto53515606/onoff/releases/latest">Latest release</a>
+      <a class="btn btn-ghost" href="https://github.com/okamoto53515606/onoff/blob/main/README.md">README</a>
+      <a class="btn btn-ghost" href="https://github.com/okamoto53515606/onoff/issues">Issues</a>
+    </p>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <div class="faq-list">
+      <details class="faq" open>
+        <summary>Does onoff delete anything?</summary>
+        <div class="answer">
+          <p>
+            No. onoff only calls the provider's Stop and Start operations. Instances, services and volumes stay in place.
+            Before stopping, it records the settings that would otherwise be lost — ECS min/max capacity, Lambda reserved concurrency,
+            Cloud Run ingress, App Service state — and restores them on start.
+          </p>
+        </div>
+      </details>
+      <details class="faq">
+        <summary>Can a non-engineer really use it?</summary>
+        <div class="answer">
+          <p>
+            That is the point. The end user opens the app, enters the master password, picks an account, ticks the resources and presses
+            Stop selected or Start selected. No cloud CLI, no terminal and no WSL is required.
+            Administrators write a short comment on each resource so the list reads like a list of machines rather than a list of identifiers.
+          </p>
+        </div>
+      </details>
+      <details class="faq">
+        <summary>Which permissions does it need?</summary>
+        <div class="answer">
+          <p>
+            Only list, describe, stop and start, plus the few calls needed to snapshot and restore capacity settings. The README contains a
+            least-privilege IAM policy for AWS, the roles for a GCP service account and the Azure service principal.
+            If a policy allows Stop and Start but not the List calls, those resources can be added by hand as manual targets.
+          </p>
+        </div>
+      </details>
+      <details class="faq">
+        <summary>Why does Windows show a warning on first run?</summary>
+        <div class="answer">
+          <p>
+            The build is not code signed. Choose <strong>More info</strong> and then <strong>Run</strong>; the warning does not appear again.
+            To make this less of a leap of faith, a GitHub Actions workflow rebuilds from source every month, runs the unit tests and a
+            dependency audit, and only publishes when they pass.
+          </p>
+        </div>
+      </details>
+      <details class="faq">
+        <summary>Is this an official campaign by a cloud provider?</summary>
+        <div class="answer">
+          <p>
+            No. It is a self-appointed, unofficial campaign run by the author of onoff. onoff is an independent personal project and is not
+            affiliated with Amazon Web Services, Google Cloud or Microsoft Azure.
+          </p>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<div class="cta">
+  <div class="wrap">
+    <h2>Before the holidays: switch off what nobody is using.</h2>
+    <p class="lead">Fewer exposed environments, a smaller bill, and one less thing to explain afterwards.</p>
+    <div class="cta-actions">
+      <a class="btn" href="https://github.com/okamoto53515606/onoff/releases/latest">Download for Windows</a>
+      <a class="btn btn-ghost" href="https://github.com/okamoto53515606/onoff">GitHub</a>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p class="disclaimer">
+      onoff is an independent, unofficial project by an individual. It is not affiliated with or endorsed by Amazon Web Services, Google Cloud,
+      Microsoft Azure, or any company named in the incident summaries above. Product names and trademarks belong to their respective owners.
+      Incident summaries link to the official notices and are provided for context only.
+    </p>
+    <p class="footer-meta">
+      <a href="https://github.com/okamoto53515606/onoff">GitHub</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://github.com/okamoto53515606/onoff/releases">Releases</a>
+      <span aria-hidden="true">·</span>
+      <a href="/llms.txt">llms.txt</a>
+      <span aria-hidden="true">·</span>
+      <a href="/jp/" hreflang="ja" lang="ja">日本語</a>
+      <span aria-hidden="true">·</span>
+      <span>MIT License</span>
+      <span aria-hidden="true">·</span>
+      <span>© 2026 okamo</span>
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>

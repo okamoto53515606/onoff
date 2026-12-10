@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "lp/**"
+      - "infra/**"
+      - "**/*.md"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: 依存をインストール
+        run: uv sync
+
+      - name: スモークチェック
+        run: uv run python scripts/smoke_check.py
+
+      - name: ユニットテスト
+        run: uv run python -m unittest discover -s tests -v
+
+      - name: 依存の脆弱性チェック
+        run: |
+          uv export --no-dev --no-emit-project --no-hashes -o requirements-audit.txt
+          uvx pip-audit -r requirements-audit.txt

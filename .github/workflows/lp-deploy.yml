@@ -1,0 +1,116 @@
+name: Deploy LP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lp/**"
+      - "docs/screenshot/**"
+      - ".github/workflows/lp-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: lp-deploy
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: バージョン表記の整合チェック
+        shell: bash
+        run: |
+          set -euo pipefail
+          V=$(python3 -c "import tomllib,pathlib;print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+          echo "pyproject.toml のバージョン: $V"
+          for f in lp/index.html lp/jp/index.html; do
+            if ! grep -q "\"softwareVersion\": \"$V\"" "$f"; then
+              echo "::warning::$f の JSON-LD softwareVersion が pyproject.toml ($V) と一致しません。表示が古い可能性があります。"
+            fi
+          done
+
+      - name: HTML にインラインスタイルが無いことを確認
+        shell: bash
+        run: |
+          set -euo pipefail
+          # CSP は style-src 'self' のみ。style 属性や <style> 要素があると適用されない。
+          if grep -rn -E 'style="|<style' lp --include="*.html"; then
+            echo "::error::インラインスタイルが見つかりました。CSP により適用されません。"
+            exit 1
+          fi
+
+      - name: 両言語のページが存在することを確認
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in lp/index.html lp/jp/index.html lp/404.html lp/robots.txt lp/sitemap.xml lp/llms.txt; do
+            if [ ! -f "$f" ]; then
+              echo "::error::$f がありません。"
+              exit 1
+            fi
+          done
+          echo "英語ページと日本語ページの両方を確認しました。"
+
+      - name: スクリーンショットを同梱
+        run: |
+          set -euo pipefail
+          mkdir -p lp/assets/screenshots
+          cp docs/screenshot/*.png lp/assets/screenshots/
+          ls -1 lp/assets/screenshots/
+
+      - name: AWS 認証（OIDC）
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: onoff-lp-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: S3 へ同期（HTML・メタデータ）
+        run: |
+          set -euo pipefail
+          aws s3 sync lp "s3://${{ vars.LP_BUCKET }}" \
+            --delete \
+            --exclude "assets/*" \
+            --cache-control "public, max-age=0, must-revalidate"
+
+      - name: S3 へ同期（静的アセット）
+        run: |
+          set -euo pipefail
+          aws s3 sync lp/assets "s3://${{ vars.LP_BUCKET }}/assets" \
+            --cache-control "public, max-age=31536000, immutable"
+
+      - name: テキストの MIME タイプを補正
+        run: |
+          set -euo pipefail
+          # aws s3 sync は charset を付けないため、日本語を含む llms.txt は
+          # Content-Type を明示して上書きする（付けないと取得側で文字化けする）。
+          aws s3 cp lp/llms.txt "s3://${{ vars.LP_BUCKET }}/llms.txt" \
+            --content-type "text/plain; charset=utf-8" \
+            --cache-control "public, max-age=0, must-revalidate"
+          aws s3 cp lp/robots.txt "s3://${{ vars.LP_BUCKET }}/robots.txt" \
+            --content-type "text/plain; charset=utf-8" \
+            --cache-control "public, max-age=0, must-revalidate"
+          aws s3 cp lp/sitemap.xml "s3://${{ vars.LP_BUCKET }}/sitemap.xml" \
+            --content-type "application/xml; charset=utf-8" \
+            --cache-control "public, max-age=0, must-revalidate"
+          aws s3 cp lp/favicon.svg "s3://${{ vars.LP_BUCKET }}/favicon.svg" \
+            --content-type "image/svg+xml" \
+            --cache-control "public, max-age=86400"
+
+      - name: CloudFront のキャッシュを無効化
+        run: |
+          set -euo pipefail
+          ID=$(aws cloudfront create-invalidation \
+            --distribution-id "${{ vars.CF_DISTRIBUTION_ID }}" \
+            --paths "/*" \
+            --query 'Invalidation.Id' --output text)
+          echo "Invalidation: $ID"

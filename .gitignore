@@ -229,3 +229,13 @@ __marimo__/
 
 .vscode/
 build.log
+
+# onoff の実行時データ
+onoff_data/
+logs/
+
+# 監査用の一時ファイル
+requirements-audit.txt
+
+# 公開用スクリーンショットは docs/screenshot から複製する（デプロイ時に workflow が生成）
+lp/assets/screenshots/

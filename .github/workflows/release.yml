@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 既存リリースの確認
+        id: existing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "リリース $GITHUB_REF_NAME は既に存在するためスキップします"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 既存リリース時は uv を使わないので、setup-uv ごとスキップする
+      # （スキップしないと post ステップのキャッシュ保存で失敗する）
+      - uses: astral-sh/setup-uv@v5
+        if: steps.existing.outputs.found == 'false'
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: 依存をインストール
+        if: steps.existing.outputs.found == 'false'
+        run: uv sync
+
+      - name: スモークチェック
+        if: steps.existing.outputs.found == 'false'
+        run: uv run python scripts/smoke_check.py
+
+      - name: ユニットテスト
+        if: steps.existing.outputs.found == 'false'
+        run: uv run python -m unittest discover -s tests -v
+
+      - name: 依存の脆弱性チェック
+        if: steps.existing.outputs.found == 'false'
+        run: |
+          uv export --no-dev --no-emit-project --no-hashes -o requirements-audit.txt
+          uvx pip-audit -r requirements-audit.txt
+
+      - name: exe と zip をビルド
+        if: steps.existing.outputs.found == 'false'
+        run: uv run python build.py
+
+      - name: GitHub Release を作成
+        if: steps.existing.outputs.found == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/onoff-*.zip
+          generate_release_notes: true

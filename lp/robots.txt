@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+
+# Search engines and AI crawlers are treated the same way: everything is allowed.
+# All text is static HTML and carries JSON-LD structured data.
+
+Sitemap: https://onoff.okamomedia.tokyo/sitemap.xml

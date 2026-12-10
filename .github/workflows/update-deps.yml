@@ -1,0 +1,115 @@
+name: Monthly dependency update and release
+
+on:
+  # 毎月 2 日 03:00 JST（cron は UTC 基準。1 日 18:00 UTC = JST 2 日 03:00）
+  schedule:
+    - cron: "0 18 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: 依存を最新化
+        run: uv lock --upgrade
+
+      - name: 差分の有無を確認
+        id: diff
+        shell: bash
+        run: |
+          # パッケージの name / version（クォート付き）が変わったときだけ「更新あり」とみなす。
+          # `revision = 5` のような lockfile 形式の変更だけの場合はリリースしない。
+          if git diff -U0 -- uv.lock pyproject.toml | grep -qE '^[+-](name|version) = "'; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git --no-pager diff --stat -- uv.lock pyproject.toml
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "更新はありませんでした（lockfile の形式変更のみの場合はスキップ）"
+          fi
+
+      - name: 依存を同期
+        if: steps.diff.outputs.changed == 'true'
+        run: uv sync
+
+      - name: スモークチェック
+        if: steps.diff.outputs.changed == 'true'
+        run: uv run python scripts/smoke_check.py
+
+      - name: ユニットテスト
+        if: steps.diff.outputs.changed == 'true'
+        run: uv run python -m unittest discover -s tests -v
+
+      - name: 依存の脆弱性チェック
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          uv export --no-dev --no-emit-project --no-hashes -o requirements-audit.txt
+          uvx pip-audit -r requirements-audit.txt
+
+      - name: パッチバージョンを上げる
+        id: bump
+        if: steps.diff.outputs.changed == 'true'
+        shell: bash
+        run: |
+          VERSION=$(uv run python scripts/bump_version.py patch)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "次のバージョン: $VERSION"
+
+      - name: LP の構造化データをバージョンに追従させる
+        if: steps.diff.outputs.changed == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          # 英語版・日本語版の JSON-LD softwareVersion を pyproject.toml と揃える。
+          # 揃えないと Deploy LP の整合チェックで警告が出る。
+          sed -i -E "s/(\"softwareVersion\": \")[^\"]+(\")/\1${VERSION}\2/" lp/index.html lp/jp/index.html
+          grep -n 'softwareVersion' lp/index.html lp/jp/index.html
+
+      - name: ロックファイルをバージョンに追従させる
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          # bump_version.py は uv run 経由で実行されるため、その時点の lock は旧バージョンのまま。
+          # コミット前に uv lock でプロジェクト版を揃える。
+          uv lock
+
+      - name: コミットしてタグを push
+        if: steps.diff.outputs.changed == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add uv.lock pyproject.toml src/onoff/__init__.py lp/index.html lp/jp/index.html
+          git commit -m "chore: update dependencies (v${VERSION})"
+          git tag "v${VERSION}"
+          git push origin HEAD --tags
+
+      - name: exe と zip をビルド
+        if: steps.diff.outputs.changed == 'true'
+        run: uv run python build.py
+
+      - name: GitHub Release を作成
+        if: steps.diff.outputs.changed == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          # GITHUB_TOKEN で push したタグは release.yml を起動しないため、ここで作成する
+          gh release create "v${VERSION}" "dist/onoff-${VERSION}.zip" \
+            --title "v${VERSION}" --generate-notes

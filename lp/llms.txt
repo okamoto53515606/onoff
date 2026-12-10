@@ -1,0 +1,91 @@
+# onoff
+
+> onoff は、AWS / GCP / Azure の開発・テスト用サーバを一括で停止・起動する Windows 向けの小さな
+> デスクトップアプリです。エンジニアでない利用者でも、チェックを入れて停止・起動を押すだけで運用できます。
+> 配置したフォルダがそのまま設定なので、管理者はフォルダをコピーして配布します。
+> 個人が開発した非公式ツールで、MIT ライセンスです。
+>
+> このサイトは「休暇中は使ってないサーバを止めよう！キャンペーン」の案内も兼ねています。
+> キャンペーンは作者が勝手に始めた非公式のもので、クラウド事業者や掲載企業とは関係ありません。
+
+## 概要
+
+- 正式名称: onoff
+- 種別: Windows デスクトップアプリケーション（Python / Tkinter、PyInstaller で exe 化）
+- 対象クラウド: AWS、GCP、Azure
+- ライセンス: MIT
+- 配布: GitHub Releases の zip（インストーラーなし、ポータブル動作）
+- リポジトリ: https://github.com/okamoto53515606/onoff
+- 英語版: https://onoff.okamomedia.tokyo/
+- 日本語版: https://onoff.okamomedia.tokyo/jp/
+
+## 主な機能
+
+- アカウントごとの一覧（チェックボックス、種別、リージョン、現在の状態、資源ごとのコメント）
+- 「選択したものを停止」「選択したものを起動」「すべて選択」。停止前に対象の要約を確認する
+- タグフィルター（既定は `onoff=managed`）と、キー・値・例外の変更（ツール → タグフィルター）
+- 認証情報は Credentials ダイアログで管理。マスターパスワードで開く暗号化ストア（Argon2id + AES-GCM）に保存
+- 停止前スナップショット（ECS の最小・最大キャパシティ、Lambda の予約同時実行数、Cloud Run の ingress、
+  App Service の状態）を起動時に復元
+- 操作のたびに状態を再確認し、`logs/onoff-YYYYMMDD.log` に記録
+- List 系が許可されない制限付きポリシー向けに、`onoff_data/targets.json` で手動ターゲットを登録できる
+- ポータブル動作（レジストリ・AppData 不使用）
+
+## 対象となる資源
+
+- AWS: EC2 インスタンス、ECS サービス、Lambda 関数
+- GCP: Compute Engine、Cloud Run、App Engine のバージョン、GKE ノードプール
+- Azure: 仮想マシン、AKS、Container Apps、Web Apps
+
+## 権限
+
+- 一覧・詳細取得・停止・起動と、キャパシティ設定の保存・復元に必要な最小限の権限
+- AWS の最小権限 IAM ポリシー、GCP のサービスアカウントに付けるロール、Azure のサービスプリンシパルは
+  README（https://github.com/okamoto53515606/onoff/blob/main/README.md）に記載
+- Application Auto Scaling の操作は AWS 側の制約により `Resource: "*"` が必要
+
+## 制限
+
+- コード署名をしていないため、初回起動時に Microsoft Defender SmartScreen の警告が出る場合がある
+- 暗号化が守るのはディスク上のファイルで、端末自体の侵害や実行中メモリ上の値までは守らない
+- 停止・起動の対象は、タグフィルターに一致する資源と手動ターゲットのみ
+
+## 配布と更新
+
+- 配布物は GitHub Releases の zip のみ（公式サイトはリンクのみで、ファイルは置いていない）
+- GitHub Actions が毎月、依存を最新化してユニットテストと `pip-audit` を実行し、
+  通った場合のみパッチバージョンを上げてビルド・リリースする
+- 同じ検査を push と pull request でも実行する
+- 不具合・要望は GitHub の Issues へ: https://github.com/okamoto53515606/onoff/issues
+
+## キャンペーンの主張
+
+- 本番環境ではなく、開発・ステージング・検証環境が侵害の入口になる事例が続いている
+- 常時起動が必要ない環境は、使うときだけ起動すればよい
+- そのためには、利用者自身が電源の on/off を行える必要がある。onoff はそのための道具
+- 停止した環境には攻撃面がない。停止はセキュリティ対策と費用削減を同時に満たす
+
+## 背景となる事実（2026年12月10日時点）
+
+- 2026年12月10日、カカクコムが「食べログ」の開発・検証環境への不正アクセスを公表。
+  外部開発パートナー用ゲートウェイの IP 制限を回避して侵入し、開発環境の DB と検証環境の社内向け API に接続。
+  氏名・メールアドレス・電話番号のいずれかを含むデータ約 8.5 万件（一部は架空値）。本番環境は対象外
+  https://corporate.kakaku.com/news/20261210
+- 2026年12月4日、楽天証券がステージング環境への不正アクセスを第3報で公表。
+  マスキングしていない本番データを STG 環境に保存し、STG の一部で WAF の設定が漏れていた。
+  外部業者提供 API の SQL インジェクションを起点に、11月8日に内部へ侵入、11月11日と15〜16日に情報が持ち出された
+  https://www.rakuten-sec.co.jp/web/info/info20261204-02.html
+- 2026年11月27日、ZOZOTOWN が開発環境への不正アクセスを公表。開発環境の管理用ページから取得した認証情報で
+  本番環境の一部にも不正アクセス。発生日は 2026年10月21日
+  https://zozo.jp/news/article/501/
+- 2026年11月13日、FBI が自律型ペネトレーションテストのフレームワーク「ARTEX」の概要を公開（FLASH）。
+  2026年12月5日の注意喚起では、ARTEX などのフレームワークを使ったエージェント型攻撃が
+  偵察から情報の持ち出しまでを自動化していると説明されている
+  https://www.ic3.gov/CSA/2026/261113.pdf
+  https://www.ic3.gov/PSA/2026/261205
+- 2026年11月25日、Microsoft が ARTEX を悪用する脅威アクターについての解析を公開
+  https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/
+
+## 関連
+
+- 作者: okamo（https://www.okamomedia.tokyo/）
