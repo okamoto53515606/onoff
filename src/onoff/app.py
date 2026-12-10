@@ -14,12 +14,13 @@ import tkinter as tk
 
 from onoff import __version__
 from onoff.credentials import CredentialStore
-from onoff.dialogs import CredentialsDialog, ask_password
+from onoff.dialogs import CredentialsDialog, FilterDialog, TargetsDialog, ask_password
 from onoff.models import Resource
 from onoff.providers.base import ActionResult, CloudProvider
 from onoff.providers.factory import build_providers
 from onoff.settings import SettingsStore
 from onoff.storage import CommentStore, StateStore, get_log_dir, get_resource_dir
+from onoff.targets import for_account as targets_for_account
 from onoff.vault import Vault, VaultError
 
 CHECKED = "\u2611"
@@ -75,6 +76,16 @@ class OnOffApp:
         file_menu.add_separator()
         file_menu.add_command(label="Exit", command=self.root.destroy)
         menubar.add_cascade(label="File", menu=file_menu)
+        self.file_menu = file_menu
+
+        tools_menu = tk.Menu(menubar, tearoff=False)
+        tools_menu.add_command(label="Credentials...", command=self._edit_credentials)
+        tools_menu.add_command(label="Manual targets...", command=self._edit_targets)
+        tools_menu.add_separator()
+        tools_menu.add_command(label="Tag filter...", command=self._edit_filter)
+        menubar.add_cascade(label="Tools", menu=tools_menu)
+        self.tools_menu = tools_menu
+
         help_menu = tk.Menu(menubar, tearoff=False)
         help_menu.add_command(label="About onoff", command=self._show_about)
         menubar.add_cascade(label="Help", menu=help_menu)
@@ -246,6 +257,37 @@ class OnOffApp:
             return
         messagebox.showinfo("onoff", "The master password was changed.", parent=self.root)
 
+    def _edit_targets(self) -> None:
+        accounts: dict[str, list[str]] = {name: [] for name in ("aws", "gcp", "azure")}
+        for provider in self.providers:
+            accounts.setdefault(provider.name, []).append(provider.account)
+        dialog = TargetsDialog(self.root, accounts)
+        self.root.wait_window(dialog)
+        if not dialog.changed:
+            return
+        current = self._provider()
+        if current is None:
+            self._set_status("Manual targets saved. Select an account to load its resources.")
+        else:
+            self._set_status(
+                f"Manual targets saved — press Reload to apply them to "
+                f"{self._provider_label(current)}."
+            )
+
+    def _edit_filter(self) -> None:
+        dialog = FilterDialog(self.root, self.settings.filter)
+        self.root.wait_window(dialog)
+        if dialog.result is None:
+            return
+        self.settings.filter = dialog.result
+        self.settings_store.save(self.settings)
+        self.tag_var.set(self.settings.filter.require_tag)
+        self.tag_chk.configure(
+            text=f"Only tagged ({self.settings.filter.tag_key}="
+                 f"{self.settings.filter.tag_value})"
+        )
+        self._render()
+
     def _rebuild_providers(self) -> None:
         self.providers = build_providers(self.settings, self.state, self.vault)
         self.account_box["values"] = [
@@ -342,6 +384,11 @@ class OnOffApp:
 
     def _on_loaded(self, resources: list[Resource]) -> None:
         provider = self._loading_provider
+        if provider is not None:
+            existing = {res.key for res in resources}
+            for extra in targets_for_account(provider.name, provider.account):
+                if extra.key not in existing:
+                    resources.append(extra)
         for res in resources:
             res.comment = self.comments.get(res.key)
         self.resources = resources
