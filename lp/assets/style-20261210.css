@@ -628,24 +628,6 @@ figcaption {
   margin: 0 auto 24px;
 }
 
-/* ---------- 本文中のコードブロック ---------- */
-
-.wrap > pre {
-  margin: 0;
-  padding: 16px 18px;
-  border-radius: var(--radius);
-  background: var(--bg-code);
-  color: var(--fg-invert);
-  font-family: var(--mono);
-  font-size: 13px;
-  line-height: 1.7;
-  overflow-x: auto;
-}
-
-.wrap > pre .c {
-  color: #8b98a8;
-}
-
 /* ---------- steps ---------- */
 
 ol.steps {
