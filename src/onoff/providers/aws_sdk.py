@@ -6,7 +6,7 @@ no external CLI is required.
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Any
 
@@ -157,7 +157,10 @@ class AwsSdkProvider(CloudProvider):
                         tags_by_arn[mapping["ResourceARN"]] = {
                             t["Key"]: t["Value"] for t in mapping.get("Tags", [])
                         }
+            concurrency = self._lambda_concurrency(clients["lambda"], functions)
             for fn in functions:
+                reserved = concurrency.get(fn["FunctionArn"])
+                paused = reserved == 0
                 res = Resource(
                     provider=self.name,
                     account=self.account,
@@ -165,19 +168,44 @@ class AwsSdkProvider(CloudProvider):
                     id=fn["FunctionArn"],
                     name=fn["FunctionName"],
                     region=region,
-                    status="active",
-                    running=True,
+                    status="paused (concurrency=0)" if paused else "active",
+                    running=not paused,
                     tags=tags_by_arn.get(fn["FunctionArn"], {}),
                     meta={"runtime": fn.get("Runtime", "")},
                 )
-                if self._state.get(res.key):
-                    res.running = False
-                    res.status = "paused (concurrency=0)"
                 items.append(res)
         except (ClientError, BotoCoreError) as exc:
             self.last_errors.append(f"{region}/lambda: {exc}")
 
         return items
+
+    def _lambda_concurrency(self, client: Any, functions: list[dict[str, Any]]) -> dict[str, int]:
+        """Reserved concurrency per function ARN, read from Lambda itself.
+
+        The local snapshot only records how to restore a function; using it to
+        decide the status made the same account look different when it was
+        registered under two labels.
+        """
+        result: dict[str, int | None] = {}
+
+        def fetch(function: dict[str, Any]) -> tuple[str, int | None]:
+            value = client.get_function_concurrency(
+                FunctionName=function["FunctionName"]
+            ).get("ReservedConcurrentExecutions")
+            return function["FunctionArn"], value
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futures = {pool.submit(fetch, fn): fn for fn in functions}
+            for future in as_completed(futures):
+                try:
+                    arn, value = future.result()
+                except (ClientError, BotoCoreError) as exc:
+                    if not any(e.startswith("lambda concurrency") for e in self.last_errors):
+                        self.last_errors.append(f"lambda concurrency: {exc}")
+                    continue
+                if value is not None:
+                    result[arn] = int(value)
+        return result
 
     # -- operations -------------------------------------------------------
     def stop(self, resource: Resource) -> ActionResult:
