@@ -279,10 +279,23 @@ elapsed seconds while the list stays responsive.
 Only resources tagged `onoff=managed` are shown by default. Clear **Only tagged** to see every
 resource in the account (useful when some resources cannot carry tags).
 
+| Setting | Default | Behaviour |
+|---|---|---|
+| Filter | on | `require_tag: true` |
+| Key | `onoff` | AWS/Azure tag key, GCP label key |
+| Value | `managed` | exact match, case-sensitive; other tags may coexist |
+| Always show | empty | IDs containing one of these strings bypass the filter |
+
+The tag is read from EC2 / ECS service / Lambda tags, GCE / Cloud Run / App Engine labels and Azure
+resource tags. Resources without the tag are hidden, so tagging is the guardrail that keeps unrelated
+resources out of reach. The header checkbox applies until the window closes; **Tools → Tag filter...**
+saves a new default.
+
 ![GCP list without the tag filter](docs/screenshot/gcp_no_filter.png)
 
 **Tools → Tag filter...** changes the key, the value and the exceptions for the whole application:
 resources whose ID contains one of the listed strings are always shown, even with the filter on.
+This is how App Engine versions stay visible, since they cannot carry labels.
 
 ![Tag filter settings](docs/screenshot/tag_filter.png)
 
