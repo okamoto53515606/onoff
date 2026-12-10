@@ -5,6 +5,8 @@ Bulk stop and start development/test servers across **AWS, GCP and Azure** from 
 Non-engineers can shut down a whole test environment before a holiday without touching a terminal.
 Everything onoff needs lives next to `onoff.exe`, so the folder can be copied to another PC.
 
+Site: <https://onoff.okamomedia.tokyo/> (Japanese: <https://onoff.okamomedia.tokyo/jp/>)
+
 ## Features
 
 - One list per cloud account, with checkboxes, type, region, live status and a free-form comment per resource
