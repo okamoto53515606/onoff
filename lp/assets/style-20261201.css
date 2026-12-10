@@ -990,10 +990,18 @@ details.faq .answer p:last-child {
 
   .brand {
     order: 1;
+    min-width: 0;
+  }
+
+  /* ロゴとボタンが同じ行に収まるよう、ブランド名は折り返さない */
+  .brand-text {
+    white-space: nowrap;
   }
 
   .header-cta {
     order: 2;
+    padding: 6px 12px;
+    font-size: 12.5px;
   }
 
   .nav {
@@ -1014,6 +1022,13 @@ details.faq .answer p:last-child {
   .band {
     font-size: 13.5px;
     padding: 14px 0;
+  }
+}
+
+/* 幅が足りない端末では、ブランドの補助テキストを落としてボタンを1行目に残す */
+@media (max-width: 560px) {
+  .brand small {
+    display: none;
   }
 }
 
