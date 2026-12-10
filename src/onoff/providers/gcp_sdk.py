@@ -201,7 +201,13 @@ class GcpSdkProvider(CloudProvider):
                                   "stoppable": stoppable},
                         )
                     )
-        except (GcpApiError, requests.RequestException) as exc:
+        except GcpApiError as exc:
+            # 404 means the project has no App Engine application; that is a
+            # normal state, not an error.
+            message = str(exc)
+            if "404" not in message and "not found" not in message.lower():
+                self.last_errors.append(f"appengine: {exc}")
+        except requests.RequestException as exc:
             self.last_errors.append(f"appengine: {exc}")
 
         # GKE node pools
