@@ -67,19 +67,30 @@ jobs:
           cp docs/screenshot/*.png lp/assets/screenshots/
           ls -1 lp/assets/screenshots/
 
-      - name: CSS のバージョンを HTML に付与
+      - name: アセットのバージョンを HTML に付与
         shell: bash
         run: |
           set -euo pipefail
-          # アセットは max-age=1年 immutable で配信するため、CSS を直しても
+          # /assets/* は max-age=1年 immutable で配信するため、中身を差し替えても
           # ブラウザが古いコピーを使い続ける。内容のハッシュをクエリに付けて
-          # 「CSS が変わったときだけ」URL を変える（CloudFront のキャッシュキーは
-          # クエリを無視するので、CDN 側はそのままヒットする）。
-          V=$(sha256sum lp/assets/style-*.css | awk '{print $1}' | cut -c1-10)
-          echo "CSS version: $V"
-          sed -i -E "s#(/assets/style-[0-9]+\.css)(\?v=[A-Za-z0-9]+)?#\1?v=${V}#g" \
-            lp/index.html lp/jp/index.html lp/404.html
-          grep -rn "style-[0-9]*\.css" lp --include="*.html"
+          # 「そのファイルが変わったときだけ」URL を変える。
+          # CloudFront のキャッシュキーはクエリを無視するので、CDN 側はそのままヒットする。
+          stamp() {
+            local path="$1" hash escaped
+            hash=$(sha256sum "lp${path}" | awk '{print $1}' | cut -c1-10)
+            escaped=$(printf '%s' "$path" | sed -e 's/[.]/\\./g')
+            sed -i -E "s#(${escaped})(\?v=[A-Za-z0-9]+)?#\1?v=${hash}#g" \
+              lp/index.html lp/jp/index.html lp/404.html
+            echo "${path} -> ${hash}"
+          }
+
+          shopt -s nullglob
+          for f in lp/assets/style-*.css lp/assets/campaign-badge.svg lp/assets/screenshots/*.png; do
+            stamp "${f#lp}"
+          done
+          shopt -u nullglob
+
+          grep -rhoE '/assets/[^"]+' lp --include="*.html" | sort -u
 
       - name: AWS 認証（OIDC）
         uses: aws-actions/configure-aws-credentials@v4
