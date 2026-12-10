@@ -350,12 +350,10 @@ class OnOffApp:
         self._render()
         if provider is not None and provider.last_errors:
             errors = provider.last_errors
-            self._set_status(f"Loaded with {len(errors)} error(s) — see the message")
-            details = "\n".join(errors[:6])
-            messagebox.showwarning(
-                "onoff",
-                "Some resources could not be listed:\n\n" + details,
-                parent=self.root,
+            for error in errors:
+                self._log(f"list warning {provider.name}/{provider.account}: {error}")
+            self._set_status(
+                f"Loaded with {len(errors)} warning(s) — details in logs/onoff-YYYYMMDD.log"
             )
 
     def _render(self) -> None:

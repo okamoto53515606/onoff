@@ -72,11 +72,14 @@ the secret. Add a second account if you want two AWS accounts side by side.
 
 ```bash
 PROJECT=<your-project-id>
+SA_NAME=sa-onoff            # 6-30 characters; "onoff" alone is too short
+SA=${SA_NAME}@${PROJECT}.iam.gserviceaccount.com
+
 gcloud services enable compute.googleapis.com run.googleapis.com \
   appengine.googleapis.com container.googleapis.com --project "$PROJECT"
 
-gcloud iam service-accounts create onoff --project "$PROJECT"
-SA=onoff@$PROJECT.iam.gserviceaccount.com
+gcloud iam service-accounts create "$SA_NAME" --project "$PROJECT"
+
 for ROLE in roles/viewer roles/compute.instanceAdmin.v1 roles/run.admin \
             roles/appengine.appAdmin roles/container.admin; do
   gcloud projects add-iam-policy-binding "$PROJECT" \
@@ -91,6 +94,12 @@ gcloud iam service-accounts add-iam-policy-binding "$COMPUTE_SA" \
 
 gcloud iam service-accounts keys create onoff-gcp.json --iam-account="$SA"
 ```
+
+Paste the whole block into bash (the backslashes continue the lines). Notes:
+
+- Service account IDs must be **6-30 characters**. `onoff` is 5, so use `sa-onoff`.
+- **App Engine is optional.** If the project has no App Engine application, onoff skips it silently (the App Engine API does not need to be enabled).
+- If the account can only read some services (for example VMs only), onoff lists what it can and writes the reason for the rest to `logs\onoff-YYYYMMDD.log` instead of blocking with a dialog.
 
 In the dialog choose **gcp** and paste the JSON key. The account name is taken from `project_id`
 automatically.
