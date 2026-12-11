@@ -53,6 +53,16 @@ class CloudProvider(ABC):
     def start(self, resource: Resource) -> ActionResult:
         """Start a resource, preferring the state saved by stop()."""
 
+    def verify(self, resource: Resource) -> Resource | None:
+        """Return the resource with its live state, or None if it cannot be read.
+
+        Called for manual targets: the policy allows the per-resource Describe /
+        Get calls onoff needs but not the List calls used for discovery, so the
+        state can still be read one resource at a time.  Returning None keeps
+        the "state not verified" placeholder.
+        """
+        return None
+
     def check_auth(self) -> tuple[bool, str]:
         """Return (authenticated, message). Override per provider."""
         return True, ""

@@ -377,18 +377,28 @@ class OnOffApp:
         self._loading_provider = provider
         self._loading_label = f"Loading {self._provider_label(provider)}"
         self._set_busy(True)
-        self._background(
-            lambda: provider.list_resources(lambda msg: self.events.put(("progress", msg))),
-            self._on_loaded,
-        )
+
+        def work() -> list[Resource]:
+            resources = provider.list_resources(
+                lambda msg: self.events.put(("progress", msg)))
+            # A manual target exists because listing is not allowed, but the
+            # per-resource Describe / Get calls usually are, so read the real
+            # state instead of showing "state not verified" forever.
+            existing = {res.key for res in resources}
+            for extra in targets_for_account(provider.name, provider.account):
+                if extra.key in existing:
+                    continue
+                try:
+                    resources.append(provider.verify(extra) or extra)
+                except Exception as exc:  # noqa: BLE001 - verification is best effort
+                    provider.last_errors.append(f"verify {extra.name}: {exc}")
+                    resources.append(extra)
+            return resources
+
+        self._background(work, self._on_loaded)
 
     def _on_loaded(self, resources: list[Resource]) -> None:
         provider = self._loading_provider
-        if provider is not None:
-            existing = {res.key for res in resources}
-            for extra in targets_for_account(provider.name, provider.account):
-                if extra.key not in existing:
-                    resources.append(extra)
         for res in resources:
             res.comment = self.comments.get(res.key)
         self.resources = resources
@@ -411,6 +421,9 @@ class OnOffApp:
 
         def included(res: Resource) -> bool:
             if not only_tagged:
+                return True
+            # Manual targets are named by hand, so the tag filter never hides them.
+            if res.meta.get("manual"):
                 return True
             if any(part and part in res.id for part in always_include):
                 return True

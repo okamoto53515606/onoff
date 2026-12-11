@@ -93,16 +93,24 @@ def probe_listing(provider: AwsSdkProvider, account: str) -> None:
         print(f"      RAISED  {describe_error(exc)}")
         print("      -> _on_loaded() never runs, so manual targets are never shown")
     else:
-        # Mirror OnOffApp._on_loaded(): manual targets are appended to the
-        # discovered resources.  If this stops happening the GUI shows nothing
-        # to act on, so assert it explicitly.
+        # Mirror OnOffApp.reload_current(): manual targets are appended to the
+        # discovered resources and their state is read one resource at a time.
+        # If this stops happening the GUI shows nothing to act on, so assert it.
         present = {r.key for r in resources}
         manual = [r for r in targets.for_account("aws", account) if r.key not in present]
-        resources.extend(manual)
+        for extra in manual:
+            live = provider.verify(extra) or extra
+            resources.append(live)
         print(f"      returned {len(resources)} row(s): "
               f"{len(resources) - len(manual)} discovered + {len(manual)} manual")
         for res in manual:
             print(f"      manual target shown: [{res.kind}] {res.name} ({res.region})")
+        for res in resources:
+            if res.key in {m.key for m in manual}:
+                print(f"        status={res.status!r} running={res.running!r} "
+                      f"tags={res.tags!r}")
+                print(f"        tag filter would "
+                      f"{'keep' if res.meta.get('manual') or res.matches_tag_filter('onoff', 'managed') else 'HIDE'} it")
         if not manual:
             print("      NOTE no manual target in onoff_data/targets.json for this account")
     if provider.last_errors:

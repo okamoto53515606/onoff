@@ -162,8 +162,19 @@ resources never appear in the list. Add them explicitly instead.
   selected; `(any account)` adds it to all of them.
 - Entries can be edited (**Update selected**) or removed from the same dialog.
 - **Open targets.json** is there for bulk edits; the dialog and the file describe the same data.
-- Manual entries appear with the status **manual (state not verified)**. Stop/Start uses the same
-  permission checks as discovered resources, so a policy with only the action permissions works.
+- Manual entries are **never hidden by the tag filter** — you named them yourself.
+- onoff reads their real state with the per-resource call the policy usually still allows:
+  `DescribeServices` (ECS), `DescribeInstances` (EC2) and `GetFunctionConcurrency` (Lambda), so the
+  status shows `desired=1`, `running`, `paused (concurrency=0)` and so on. It stays
+  **manual (state not verified)** only when even that call is denied; the reason and the region it
+  was checked in are then written to `logs\onoff-YYYYMMDD.log` and the status line says
+  `Loaded with N warning(s)`. A region that does not match the resource is the usual cause.
+  GCP and Azure manual targets are listed as not verified because their providers have no
+  per-resource state call here yet.
+- The region field starts with the region the account's other entries use, otherwise the region the
+  AWS SDK resolves for this machine.
+- Stop/Start uses the same permission checks as discovered resources, so a policy with only the
+  action permissions works.
 
 ![Manual targets](docs/screenshot/manual_targets.png)
 

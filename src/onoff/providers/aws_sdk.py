@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
@@ -236,6 +237,111 @@ class AwsSdkProvider(CloudProvider):
                 if value is not None:
                     result[arn] = int(value)
         return result
+
+    # -- manual targets ---------------------------------------------------
+    def verify(self, resource: Resource) -> Resource | None:
+        """Read the live state of a manual target.
+
+        A least-privilege policy usually still grants DescribeServices /
+        DescribeInstances / GetFunctionConcurrency on the named resource, so a
+        manual target does not have to stay at "state not verified".
+        """
+        try:
+            if resource.kind == Kind.EC2:
+                return self._verify_ec2(resource)
+            if resource.kind == Kind.ECS_SERVICE:
+                return self._verify_ecs(resource)
+            if resource.kind == Kind.LAMBDA:
+                return self._verify_lambda(resource)
+        except (ClientError, BotoCoreError, KeyError, IndexError) as exc:
+            # Say why, and in which region: a manual target with the wrong region
+            # used to stay silently at "state not verified".
+            self.last_errors.append(
+                f"verify {resource.name} in {resource.region or '?'}: {exc}"
+            )
+            return None
+        return None
+
+    def _verify_ec2(self, resource: Resource) -> Resource | None:
+        if not resource.id.startswith("i-"):
+            self.last_errors.append(
+                f"verify {resource.name}: no instance_id, cannot read the state"
+            )
+            return None
+        ec2 = self._session().client("ec2", region_name=resource.region)
+        data = ec2.describe_instances(InstanceIds=[resource.id])
+        reservations = data.get("Reservations") or []
+        instances = reservations[0].get("Instances", []) if reservations else []
+        if not instances:
+            self.last_errors.append(
+                f"verify {resource.name}: not found in {resource.region}"
+            )
+            return None
+        inst = instances[0]
+        tags = {t["Key"]: t["Value"] for t in inst.get("Tags", [])}
+        state = inst["State"]["Name"]
+        return replace(
+            resource,
+            name=tags.get("Name") or resource.name,
+            status=state,
+            running=state in ("running", "pending"),
+            tags=tags,
+            meta={**resource.meta, "type": inst.get("InstanceType", "")},
+        )
+
+    def _verify_ecs(self, resource: Resource) -> Resource | None:
+        # Names, not resource.id: a manual target builds its id from the profile
+        # name, which is not the numeric account id and would be rejected with
+        # "AccountIDs mismatch".  stop() addresses the service the same way.
+        cluster = str(resource.meta.get("cluster") or "")
+        if not cluster and ":service/" in resource.id:
+            cluster = resource.id.split(":service/", 1)[1].rsplit("/", 1)[0]
+        if not cluster:
+            return None
+        service = str(resource.meta.get("service") or resource.name.rsplit("/", 1)[-1])
+        ecs = self._session().client("ecs", region_name=resource.region)
+        detail = ecs.describe_services(cluster=cluster, services=[service])
+        services = detail.get("services") or []
+        if not services or services[0].get("status") == "MISSING":
+            self.last_errors.append(
+                f"verify {resource.name}: service not found in {resource.region}"
+            )
+            return None
+        svc = services[0]
+        desired = svc.get("desiredCount", 0)
+        status = f"desired={desired}"
+        if svc.get("status") and svc["status"] != "ACTIVE":
+            status += f" ({svc['status'].lower()})"
+        return replace(
+            resource,
+            name=f"{cluster}/{svc.get('serviceName', service)}",
+            status=status,
+            running=desired > 0,
+            meta={**resource.meta, "cluster": cluster,
+                  "service": svc.get("serviceName", service),
+                  "desired": desired,
+                  "running_count": svc.get("runningCount", 0)},
+        )
+
+    def _verify_lambda(self, resource: Resource) -> Resource | None:
+        client = self._session().client("lambda", region_name=resource.region)
+        try:
+            data = client.get_function_concurrency(FunctionName=resource.name)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") == "ResourceNotFoundException":
+                self.last_errors.append(
+                    f"verify {resource.name}: function not found in {resource.region}"
+                )
+                return None
+            raise
+        reserved = data.get("ReservedConcurrentExecutions")
+        paused = reserved == 0
+        return replace(
+            resource,
+            status="paused (concurrency=0)" if paused else "active",
+            running=not paused,
+            meta={**resource.meta, "reserved": reserved},
+        )
 
     # -- operations -------------------------------------------------------
     def stop(self, resource: Resource) -> ActionResult:

@@ -227,5 +227,5 @@ def _to_resource(provider: str, account: str, entry: dict[str, Any]) -> Resource
         status="manual (state not verified)",
         running=None,
         tags={},
-        meta=meta,
+        meta={**meta, "manual": True},
     )

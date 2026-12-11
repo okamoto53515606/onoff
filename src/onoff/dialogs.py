@@ -465,16 +465,42 @@ class TargetsDialog(tk.Toplevel):
             child.destroy()
         self.field_vars.clear()
         spec = targets.FIELD_SPECS.get(self._current_kind(), [])
+        default_region = self._default_region()
         for index, (key, label, required) in enumerate(spec):
             row, column = divmod(index, 2)
             ttk.Label(self.fields, text=label + (" *" if required else "")).grid(
                 row=row, column=column * 2, sticky="w", pady=3
             )
-            var = tk.StringVar()
+            var = tk.StringVar(value=default_region if key in ("region", "zone") else "")
             ttk.Entry(self.fields, textvariable=var, width=30).grid(
                 row=row, column=column * 2 + 1, sticky="w", padx=(6, 20), pady=3
             )
             self.field_vars[key] = var
+
+    def _default_region(self) -> str:
+        """Starting value for the region field.
+
+        A region that does not match the resource is the most common mistake:
+        the entry then points at nothing and the row stays unverified.  Reuse
+        the region this provider's entries already name, otherwise the region
+        the AWS SDK resolves for this machine.
+        """
+        provider = self.provider_var.get()
+        seen = [
+            str(entry.get("region") or entry.get("zone") or "")
+            for entry in self._entries.get(provider, [])
+        ]
+        seen = [value for value in seen if value]
+        if seen:
+            return max(set(seen), key=seen.count)
+        if provider == "aws":
+            try:
+                import boto3
+
+                return boto3.session.Session().region_name or ""
+            except Exception:  # noqa: BLE001 - a missing default is not an error
+                return ""
+        return ""
 
     def _collect(self) -> dict[str, str] | None:
         kind = self._current_kind()
