@@ -14,7 +14,7 @@ Site: <https://onoff.okamomedia.tokyo/> (Japanese: <https://onoff.okamomedia.tok
 - Tag filter (`onoff=managed`) enabled by default, a switch to show every resource in the account, and **Tools → Tag filter...** to change the key, the value and the exceptions
 - Accounts are managed in **Credentials...**: add, edit or delete one account at a time (fields are prefilled, and **Show secrets** reveals them)
 - A loading indicator with elapsed seconds; listing errors are reported instead of silently showing an empty list
-- Pre-stop snapshots: ECS min/max capacity, Lambda reserved concurrency, Cloud Run ingress and App Service state are restored on start
+- Pre-stop snapshots: ECS min/max capacity, Lambda reserved concurrency, Cloud Run ingress, and App Service state are restored on start
 - Status is verified again after every action; results are written to `logs/onoff-YYYYMMDD.log`
 
 ![onoff main window](docs/screenshot/gui-aws.png)
@@ -78,28 +78,36 @@ SA_NAME=sa-onoff            # 6-30 characters; "onoff" alone is too short
 SA=${SA_NAME}@${PROJECT}.iam.gserviceaccount.com
 
 gcloud services enable compute.googleapis.com run.googleapis.com \
-  appengine.googleapis.com container.googleapis.com --project "$PROJECT"
+  appengine.googleapis.com container.googleapis.com \
+  cloudfunctions.googleapis.com --project "$PROJECT"
 
 gcloud iam service-accounts create "$SA_NAME" --project "$PROJECT"
 
 for ROLE in roles/viewer roles/compute.instanceAdmin.v1 roles/run.admin \
-            roles/appengine.appAdmin roles/container.admin; do
+            roles/appengine.appAdmin roles/container.admin \
+            roles/cloudfunctions.developer; do
   gcloud projects add-iam-policy-binding "$PROJECT" \
     --member="serviceAccount:$SA" --role="$ROLE" --quiet
 done
 
-# Cloud Run validates the runtime service account on every update, so onoff
-# must be allowed to act as it.
+# Cloud Run and Cloud Functions validate the runtime service account on every
+# update (each update rolls a new revision), so onoff must be allowed to act
+# as it.
 COMPUTE_SA=$(gcloud compute project-info describe --project "$PROJECT" \
   --format="value(defaultServiceAccount)")
 gcloud iam service-accounts add-iam-policy-binding "$COMPUTE_SA" \
   --member="serviceAccount:$SA" --role=roles/iam.serviceAccountUser --quiet
 
-# Services that run as a custom service account need the same binding, otherwise
-# stopping them fails with "Permission 'iam.serviceAccounts.actAs' denied".
+# Services and functions that run as a custom service account need the same
+# binding, otherwise stopping them fails with
+# "Permission 'iam.serviceAccounts.actAs' denied".
 # List them, then repeat the command above for each service account shown:
 #   gcloud run services list --project "$PROJECT" \
 #     --format="table(name, spec.template.spec.serviceAccountName)"
+#   gcloud functions list --project "$PROJECT" --regions=- \
+#     --format="table(name, region, environment)"
+#   gcloud functions describe NAME --gen2 --region=REGION \
+#     --format="value(serviceConfig.serviceAccountEmail)"
 
 gcloud iam service-accounts keys create onoff-gcp.json --iam-account="$SA"
 ```
@@ -109,6 +117,7 @@ Paste the whole block into bash (the backslashes continue the lines). Notes:
 - Service account IDs must be **6-30 characters**. `onoff` is 5, so use `sa-onoff`.
 - **App Engine is optional.** If the project has no App Engine application, onoff skips it silently (the App Engine API does not need to be enabled).
 - **Cloud Run needs `iam.serviceAccounts.actAs` on each runtime service account** (not only the default Compute Engine one). If it is missing, stopping a service fails with `Permission 'iam.serviceAccounts.actAs' denied`; the dialog prints the exact `gcloud` command to run.
+- **Cloud Functions (2nd gen) need the same `actAs`, plus `cloudfunctions.functions.update`** (`roles/cloudfunctions.developer`). onoff stops a 2nd gen function through the Cloud Functions API, because the Cloud Run API refuses to modify the service Cloud Functions owns. Both hints are printed by the dialog when the permission is missing.
 - If the account can only read some services (for example VMs only), onoff lists what it can and writes the reason for the rest to `logs\onoff-YYYYMMDD.log` instead of blocking with a dialog.
 
 In the dialog choose **gcp** and paste the JSON key. The account name is taken from `project_id`
@@ -318,6 +327,7 @@ This is how App Engine versions stay visible, since they cannot carry labels.
 | AWS | Lambda function | reserved concurrency `0` | restore previous value (or unset) |
 | GCP | Compute Engine VM | `instances stop` | `instances start` |
 | GCP | Cloud Run service | `--ingress=internal --min-instances=0` | restore ingress / min instances |
+| GCP | Cloud Functions (2nd gen) | ingress `ALLOW_INTERNAL_ONLY` | restore the saved ingress setting |
 | GCP | App Engine version | `app versions stop` | `app versions start` |
 | GCP | GKE node pool | resize to 0 nodes | restore node count |
 | Azure | Virtual machine | `vm deallocate` | `vm start` |
@@ -337,6 +347,7 @@ resource was already stopped before onoff knew about it), onoff applies these de
 | ECS service (autoscaling clamped at 0) | Sets the scalable target to **min 1 / max 1** and desired `1` (smallest possible start). With a snapshot, the saved desired/min/max is restored |
 | GKE node pool | Scales to the saved count, otherwise **1 node** |
 | Cloud Run | Restores the saved ingress; without a snapshot the current ingress is kept, so an internal service never becomes public just because Start was pressed |
+| Cloud Functions (2nd gen) | Restores the saved ingress setting; without a snapshot the ingress the listing saw is used, so an internal function stays internal |
 | Container App | Activates the revisions recorded by Stop; if none were recorded and none are active, there is nothing to activate |
 
 ### Caveats
@@ -347,7 +358,7 @@ resource was already stopped before onoff knew about it), onoff applies these de
 - Lambda has no native "pause": reserved concurrency `0` rejects every invocation. The status is read live with `GetFunctionConcurrency`, so a function paused from another PC also shows as paused; without `lambda:GetFunctionConcurrency` the call fails and the function is shown as active (the reason goes to the log).
 - Cloud Run rejects `max-instances=0`, so onoff sets ingress to `internal` instead.
 - Cloud Run validates the runtime service account on every update. Grant `roles/iam.serviceAccountUser` on that service account to the onoff service account; without it stopping fails with `Permission 'iam.serviceAccounts.actAs' denied`.
-- **Cloud Run services created by Cloud Functions (2nd gen)** are managed by Cloud Functions. They can be changed the same way once the permission above is granted, but the next function deploy overwrites the change, and disabling the function is the cleaner stop.
+- **Cloud Functions (2nd gen)** functions are served by a Cloud Run service that Cloud Functions owns. That service cannot be patched through the Cloud Run API (`409 Revision named ... with different configuration already exists` whatever the body is), so onoff updates `serviceConfig.ingressSettings` on the function itself instead. This needs `cloudfunctions.functions.update` and the same `actAs` as Cloud Run. Every ingress change rolls a new revision, so a stop/start round trip leaves two extra revisions behind. The next function deploy overwrites the change, and disabling the function is the cleaner stop.
 - GKE: only node pools are scaled; cluster management keeps billing.
 - Stopping is not a complete security control. Combine it with security-group / firewall restrictions and removing public endpoints.
 

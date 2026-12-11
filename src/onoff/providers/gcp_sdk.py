@@ -20,6 +20,19 @@ _COMPUTE = "https://compute.googleapis.com/compute/v1"
 _RUN = "https://run.googleapis.com/v2"
 _APPENGINE = "https://appengine.googleapis.com/v1"
 _CONTAINER = "https://container.googleapis.com/v1"
+_CLOUDFUNCTIONS = "https://cloudfunctions.googleapis.com/v2"
+
+# A Cloud Functions (2nd gen) function is served by a Cloud Run service that
+# Cloud Functions owns. Patching that service on the Cloud Run API always fails
+# with 409 "Revision named ... with different configuration already exists",
+# whatever the body contains, so the function itself has to be updated through
+# the Cloud Functions API.  Its ingress setting uses a different set of names.
+_RUN_INGRESS_TO_FUNCTIONS = {
+    "INGRESS_TRAFFIC_ALL": "ALLOW_ALL",
+    "INGRESS_TRAFFIC_INTERNAL_ONLY": "ALLOW_INTERNAL_ONLY",
+    "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER": "ALLOW_INTERNAL_AND_GCLB",
+}
+_FUNCTIONS_STOPPED = "ALLOW_INTERNAL_ONLY"
 
 # GCP calls the stopped state TERMINATED; show something users understand.
 _INSTANCE_STATUS = {
@@ -261,15 +274,18 @@ class GcpSdkProvider(CloudProvider):
                 )
                 self._wait(op)
             elif resource.kind == Kind.CLOUD_RUN:
-                saved = {"ingress": resource.meta.get("ingress") or "INGRESS_TRAFFIC_ALL",
-                         "min_scale": resource.meta.get("min_scale")}
-                if self._state.get(resource.key) is None:
-                    self._state.put(resource.key, resource.kind, _now(), saved)
-                op = self._patch(
-                    f"https://run.googleapis.com/v2/{resource.id}?updateMask=ingress",
-                    {"ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY"},
-                )
-                _wait_run(op, self)
+                if self._is_cloud_function(resource):
+                    self._stop_cloud_function(resource)
+                else:
+                    saved = {"ingress": resource.meta.get("ingress") or "INGRESS_TRAFFIC_ALL",
+                             "min_scale": resource.meta.get("min_scale")}
+                    if self._state.get(resource.key) is None:
+                        self._state.put(resource.key, resource.kind, _now(), saved)
+                    op = self._patch(
+                        f"{_RUN}/{resource.id}?updateMask=ingress",
+                        {"ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY"},
+                    )
+                    _wait_run(op, self)
             elif resource.kind == Kind.GAE:
                 if resource.meta.get("stoppable") is False:
                     return ActionResult.failure(
@@ -301,15 +317,18 @@ class GcpSdkProvider(CloudProvider):
                 )
                 self._wait(op)
             elif resource.kind == Kind.CLOUD_RUN:
-                # Without a snapshot keep the current ingress (an internal
-                # service must not become public just because Start was pressed).
-                ingress = (saved.get("ingress") or resource.meta.get("ingress")
-                           or "INGRESS_TRAFFIC_ALL")
-                op = self._patch(
-                    f"https://run.googleapis.com/v2/{resource.id}?updateMask=ingress",
-                    {"ingress": ingress},
-                )
-                _wait_run(op, self)
+                if self._is_cloud_function(resource):
+                    self._start_cloud_function(resource, saved)
+                else:
+                    # Without a snapshot keep the current ingress (an internal
+                    # service must not become public just because Start was pressed).
+                    ingress = (saved.get("ingress") or resource.meta.get("ingress")
+                               or "INGRESS_TRAFFIC_ALL")
+                    op = self._patch(
+                        f"{_RUN}/{resource.id}?updateMask=ingress",
+                        {"ingress": ingress},
+                    )
+                    _wait_run(op, self)
             elif resource.kind == Kind.GAE:
                 self._patch(
                     f"{_APPENGINE}/apps/{self.account}/services/{resource.meta['service']}"
@@ -331,21 +350,81 @@ class GcpSdkProvider(CloudProvider):
         message = str(exc)
         if resource.kind != Kind.CLOUD_RUN:
             return message
-        match = _ACT_AS_RE.search(message)
-        if match:
-            client_email = self._info.get("client_email", "<onoff-service-account>")
+        client_email = self._info.get("client_email", "<onoff-service-account>")
+        # Both the Cloud Run and the Cloud Functions APIs need actAs on the
+        # runtime service account, because every update rolls a new revision.
+        if "actas" in message.lower():
+            match = _ACT_AS_RE.search(message) or _SA_PATH_RE.search(message)
+            target = match.group(1) if match else "<runtime-service-account>"
             message += (
-                "\n\nCloud Run validates the service's runtime service account on every "
-                "update, so onoff must be allowed to act as it. Ask an administrator to run:\n"
-                f'gcloud iam service-accounts add-iam-policy-binding {match.group(1)} '
+                "\n\nThe function or service runs as that service account and every update "
+                "starts a revision as it, so onoff must be allowed to act as it. Ask an "
+                "administrator to run:\n"
+                f'gcloud iam service-accounts add-iam-policy-binding {target} '
                 f'--member="serviceAccount:{client_email}" '
                 '--role="roles/iam.serviceAccountUser"'
             )
-        elif resource.meta.get("managed_by") == "cloudfunctions":
+            return message
+        if "cloudfunctions.functions.update" in message:
+            message += (
+                "\n\nA Cloud Functions (2nd gen) function is updated through the Cloud "
+                "Functions API, which needs cloudfunctions.functions.update. Ask an "
+                "administrator to run:\n"
+                f'gcloud projects add-iam-policy-binding {self.account} '
+                f'--member="serviceAccount:{client_email}" '
+                '--role="roles/cloudfunctions.developer"'
+            )
+            return message
+        if resource.meta.get("managed_by") == "cloudfunctions":
             message += (" This Cloud Run service belongs to a Cloud Functions (2nd gen) "
                         "function and is managed by Cloud Functions, so changes made here "
                         "may be overwritten on the next deploy.")
         return message
+
+    # -- Cloud Functions (2nd gen) ----------------------------------------
+    def _is_cloud_function(self, resource: Resource) -> bool:
+        """True when this Cloud Run service is the backend of a gen2 function."""
+        # Every listed service carries the label snapshot, even when it is empty.
+        if "managed_by" in resource.meta:
+            return resource.meta.get("managed_by") == "cloudfunctions"
+        # Manual targets carry no label snapshot, so ask Cloud Run for it.
+        try:
+            data = self._get(f"{_RUN}/{resource.id}")
+        except (GcpApiError, requests.RequestException):
+            return False
+        return (data.get("labels") or {}).get("goog-managed-by") == "cloudfunctions"
+
+    def _function_url(self, resource: Resource) -> str:
+        """projects/<project>/locations/<region>/functions/<name>, from the service id."""
+        path = resource.id
+        if "/services/" in path:
+            path = f"{path.split('/services/', 1)[0]}/functions/{path.rsplit('/', 1)[-1]}"
+        return f"{_CLOUDFUNCTIONS}/{path}"
+
+    def _function_ingress(self, resource: Resource) -> str:
+        data = self._get(self._function_url(resource))
+        return (data.get("serviceConfig") or {}).get("ingressSettings") or ""
+
+    def _set_function_ingress(self, resource: Resource, ingress: str) -> None:
+        op = self._patch(
+            f"{self._function_url(resource)}?updateMask=serviceConfig.ingressSettings",
+            {"serviceConfig": {"ingressSettings": ingress}},
+        )
+        _wait_run(op, self, base=_CLOUDFUNCTIONS)
+
+    def _stop_cloud_function(self, resource: Resource) -> None:
+        """Stop by cutting every route in, which is what ingress does for Cloud Run."""
+        if self._state.get(resource.key) is None:
+            self._state.put(resource.key, resource.kind, _now(),
+                            {"ingress_settings": self._function_ingress(resource)})
+        self._set_function_ingress(resource, _FUNCTIONS_STOPPED)
+
+    def _start_cloud_function(self, resource: Resource, saved: dict[str, Any]) -> None:
+        # Without a snapshot restore what the listing saw, so a function that was
+        # already internal does not become public because Start was pressed.
+        wanted = (saved.get("ingress_settings")
+                  or _RUN_INGRESS_TO_FUNCTIONS.get(resource.meta.get("ingress") or "", "ALLOW_ALL"))
+        self._set_function_ingress(resource, wanted)
 
     def _set_node_count(self, resource: Resource, count: int) -> None:
         location = resource.meta["location"]
@@ -370,13 +449,13 @@ class GcpSdkProvider(CloudProvider):
             raise GcpApiError("Timed out resizing the node pool.")
 
 
-def _wait_run(op: dict[str, Any], provider: GcpSdkProvider) -> None:
+def _wait_run(op: dict[str, Any], provider: GcpSdkProvider, base: str = _RUN) -> None:
     name = op.get("name", "")
     if not name:
         return
     deadline = time.monotonic() + 900
     while time.monotonic() < deadline:
-        data = provider._get(f"https://run.googleapis.com/v2/{name}")
+        data = provider._get(f"{base}/{name}")
         if data.get("done"):
             error = data.get("error")
             if error:
@@ -390,3 +469,4 @@ def _now() -> str:
 
 
 _ACT_AS_RE = re.compile(r"service account ([\w.-]+@[\w.-]+\.iam\.gserviceaccount\.com)")
+_SA_PATH_RE = re.compile(r"serviceAccounts/([\w.-]+@[\w.-]+\.iam\.gserviceaccount\.com)")
