@@ -6,6 +6,7 @@ no external CLI is required.
 
 from __future__ import annotations
 
+import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Any
@@ -13,6 +14,7 @@ from typing import Any
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
+from onoff import targets
 from onoff.models import Kind, Resource
 from onoff.providers.base import ActionResult, CloudProvider, Progress
 from onoff.storage import StateStore
@@ -57,18 +59,46 @@ class AwsSdkProvider(CloudProvider):
     def list_resources(self, progress: Progress | None = None) -> list[Resource]:
         if progress:
             progress(f"[{self.account}] listing EC2 / ECS / Lambda ...")
-        session = self._session()
-        regions = [
-            r["RegionName"]
-            for r in session.client("ec2", region_name="us-east-1").describe_regions()["Regions"]
-        ]
         resources: list[Resource] = []
         self.last_errors = []
+        regions = self._discovery_regions()
         with ThreadPoolExecutor(max_workers=8) as pool:
             for chunk in pool.map(self._list_region, regions):
                 resources.extend(chunk)
         resources.sort(key=lambda r: (r.kind, r.region, r.name.lower()))
         return resources
+
+    def _discovery_regions(self) -> list[str]:
+        """Regions to scan for resources.
+
+        ``ec2:DescribeRegions`` cannot be granted for a single resource, so a
+        least-privilege policy (Stop/Start on one instance or one service) does
+        not include it.  Failing here used to abort the whole listing, which
+        also dropped the manual targets -- the only useful thing such an
+        account can do.  Fall back to the regions the user actually named.
+        """
+        try:
+            data = self._session().client("ec2", region_name="us-east-1").describe_regions()
+        except (ClientError, BotoCoreError) as exc:
+            self.last_errors.append(
+                f"describe_regions: {exc} -- falling back to configured regions"
+            )
+        else:
+            return [r["RegionName"] for r in data.get("Regions", [])]
+        return self._fallback_regions()
+
+    def _fallback_regions(self) -> list[str]:
+        regions = [r.region for r in targets.for_account(self.name, self.account) if r.region]
+        for name in ("AWS_REGION", "AWS_DEFAULT_REGION"):
+            value = os.environ.get(name)
+            if value:
+                regions.append(value)
+        default = self._session().region_name
+        if default:
+            regions.append(default)
+        if not regions:
+            regions.append("us-east-1")
+        return list(dict.fromkeys(regions))
 
     def _list_region(self, region: str) -> list[Resource]:
         items: list[Resource] = []
