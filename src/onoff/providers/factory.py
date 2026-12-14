@@ -32,7 +32,12 @@ def build_providers(settings: Settings, state: StateStore,
     for project in accounts([settings.gcp.project] if settings.gcp.project else [], "gcp"):
         creds = credential_store.get("gcp", project)
         if creds and creds.get("client_email"):
-            providers.append(GcpSdkProvider(project, creds, state))
+            providers.append(
+                GcpSdkProvider(
+                    project, creds, state,
+                    default_ingress=settings.gcp.default_cloudrun_ingress,
+                )
+            )
 
     subscriptions = [settings.azure.subscription] if settings.azure.subscription else []
     for subscription in accounts(subscriptions, "azure"):

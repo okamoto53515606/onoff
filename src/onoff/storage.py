@@ -96,6 +96,33 @@ class CommentStore:
             self._store.save(data)
 
 
+class IngressStore:
+    """The ingress to apply on Start, keyed by provider:account:id.
+
+    A declaration, not a snapshot: it is the same on every PC that shares the
+    folder, so any copy of onoff can start a service another one stopped.
+    """
+
+    def __init__(self) -> None:
+        self._store = JsonStore("ingress.json", {})
+
+    def all(self) -> dict[str, str]:
+        data = self._store.load()
+        return data if isinstance(data, dict) else {}
+
+    def get(self, key: str) -> str:
+        return self.all().get(key, "")
+
+    def set(self, key: str, value: str) -> None:
+        with _LOCK:
+            data = self.all()
+            if value.strip():
+                data[key] = value
+            else:
+                data.pop(key, None)
+            self._store.save(data)
+
+
 class StateStore:
     """Pre-stop snapshots used to restore the previous configuration."""
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from onoff.ingress import DEFAULT_INGRESS, is_valid as is_ingress
 from onoff.storage import JsonStore
 
 
@@ -17,6 +18,8 @@ class AwsSettings:
 @dataclass
 class GcpSettings:
     project: str = ""
+    # Ingress that Start applies to a Cloud Run service with no declared value.
+    default_cloudrun_ingress: str = DEFAULT_INGRESS
 
 
 @dataclass
@@ -49,7 +52,10 @@ class Settings:
                 "profiles": list(self.aws.profiles),
                 "default_profile": self.aws.default_profile,
             },
-            "gcp": {"project": self.gcp.project},
+            "gcp": {
+                "project": self.gcp.project,
+                "default_cloudrun_ingress": self.gcp.default_cloudrun_ingress,
+            },
             "azure": {
                 "subscription": self.azure.subscription,
                 "tenant": self.azure.tenant,
@@ -70,12 +76,21 @@ class Settings:
 
         azure_defaults = AzureSettings()
 
+        gcp_defaults = GcpSettings()
+        default_ingress = pick("gcp", "default_cloudrun_ingress", gcp_defaults.default_cloudrun_ingress)
+
         return cls(
             aws=AwsSettings(
                 profiles=list(pick("aws", "profiles", [])),
                 default_profile=pick("aws", "default_profile", ""),
             ),
-            gcp=GcpSettings(project=pick("gcp", "project", "")),
+            gcp=GcpSettings(
+                project=pick("gcp", "project", ""),
+                default_cloudrun_ingress=(
+                    default_ingress if is_ingress(default_ingress)
+                    else gcp_defaults.default_cloudrun_ingress
+                ),
+            ),
             azure=AzureSettings(
                 subscription=pick("azure", "subscription", azure_defaults.subscription),
                 tenant=pick("azure", "tenant", azure_defaults.tenant),

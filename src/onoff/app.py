@@ -12,14 +12,26 @@ from typing import Any, Callable
 from tkinter import messagebox, simpledialog, ttk
 import tkinter as tk
 
-from onoff import __version__
+from onoff import __version__, ingress as ingress_rules
 from onoff.credentials import CredentialStore
-from onoff.dialogs import CredentialsDialog, FilterDialog, TargetsDialog, ask_password
-from onoff.models import Resource
+from onoff.dialogs import (
+    CredentialsDialog,
+    FilterDialog,
+    IngressDialog,
+    TargetsDialog,
+    ask_password,
+)
+from onoff.models import Kind, Resource
 from onoff.providers.base import ActionResult, CloudProvider
 from onoff.providers.factory import build_providers
 from onoff.settings import SettingsStore
-from onoff.storage import CommentStore, StateStore, get_log_dir, get_resource_dir
+from onoff.storage import (
+    CommentStore,
+    IngressStore,
+    StateStore,
+    get_log_dir,
+    get_resource_dir,
+)
 from onoff.targets import for_account as targets_for_account
 from onoff.vault import Vault, VaultError
 
@@ -40,6 +52,7 @@ class OnOffApp:
         self.settings = self.settings_store.load()
         self.state = StateStore()
         self.comments = CommentStore()
+        self.ingress = IngressStore()
         self.vault: Vault | None = self._unlock_vault()
         self.providers = build_providers(self.settings, self.state, self.vault)
 
@@ -138,7 +151,7 @@ class OnOffApp:
         body = ttk.Frame(outer)
         body.pack(fill="both", expand=True)
 
-        columns = ("check", "name", "kind", "region", "status", "comment")
+        columns = ("check", "name", "kind", "region", "status", "ingress", "comment")
         self.tree = ttk.Treeview(body, columns=columns, show="headings", selectmode="browse")
         headings = {
             "check": "",
@@ -146,9 +159,11 @@ class OnOffApp:
             "kind": "Type",
             "region": "Region",
             "status": "Status",
+            "ingress": "Start ingress",
             "comment": "Comment",
         }
-        widths = {"check": 34, "name": 300, "kind": 150, "region": 120, "status": 170, "comment": 260}
+        widths = {"check": 34, "name": 260, "kind": 150, "region": 110, "status": 170,
+                  "ingress": 150, "comment": 240}
         for col in columns:
             self.tree.heading(col, text=headings[col])
             anchor = "center" if col == "check" else "w"
@@ -430,6 +445,7 @@ class OnOffApp:
             return res.matches_tag_filter(tag_key, tag_value)
 
         self.visible = [r for r in self.resources if included(r)]
+        declared = self.ingress.all()
         self.tree.delete(*self.tree.get_children())
         for res in self.visible:
             self.tree.insert(
@@ -442,11 +458,22 @@ class OnOffApp:
                     res.kind_label,
                     res.region,
                     f"{res.glyph} {res.status}".strip(),
+                    self._ingress_text(res, declared),
                     res.comment,
                 ),
                 tags=("stopped",) if res.state == "stopped" else (),
             )
         self._update_status()
+
+    def _ingress_text(self, res: Resource, declared: dict[str, str]) -> str:
+        """What Start will apply, so the column is honest even before editing."""
+        if res.kind != Kind.CLOUD_RUN:
+            return ""
+        value = declared.get(res.key, "")
+        if value:
+            return ingress_rules.label(value)
+        default = self.settings.gcp.default_cloudrun_ingress
+        return f"{ingress_rules.label(default)} (default)"
 
     def _update_status(self) -> None:
         provider = self._provider()
@@ -491,6 +518,11 @@ class OnOffApp:
         resource = next((r for r in self.resources if r.key == key), None)
         if resource is None:
             return
+        # Column order: check, name, kind, region, status, ingress, comment
+        if self.tree.identify_column(event.x) == "#6":
+            if resource.kind == Kind.CLOUD_RUN:
+                self._edit_ingress(resource)
+            return
         current = self.comments.get(key)
         new_value = simpledialog.askstring(
             "Comment",
@@ -504,8 +536,21 @@ class OnOffApp:
         resource.comment = new_value
         if self.tree.exists(key):
             values = list(self.tree.item(key, "values"))
-            values[5] = new_value
+            values[6] = new_value
             self.tree.item(key, values=values)
+
+    def _edit_ingress(self, resource: Resource) -> None:
+        dialog = IngressDialog(
+            self.root,
+            resource.name,
+            self.ingress.get(resource.key),
+            self.settings.gcp.default_cloudrun_ingress,
+        )
+        self.root.wait_window(dialog)
+        if dialog.result is None:
+            return
+        self.ingress.set(resource.key, dialog.result)
+        self._render()
 
     def select_all(self) -> None:
         self.checked.update(r.key for r in self.visible)

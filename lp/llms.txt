@@ -25,8 +25,8 @@
 - 「選択したものを停止」「選択したものを起動」「すべて選択」。停止前に対象の要約を確認する
 - タグフィルター（既定は `onoff=managed`）と、キー・値・例外の変更（ツール → タグフィルター）
 - 認証情報は Credentials ダイアログで管理。マスターパスワードで開く暗号化ストア（Argon2id + AES-GCM）に保存
-- 停止前スナップショット（ECS の最小・最大キャパシティ、Lambda の予約同時実行数、Cloud Run の ingress、
-  App Service の状態）を起動時に復元
+- 停止前スナップショット（ECS の最小・最大キャパシティ、Lambda の予約同時実行数、App Service の状態）を起動時に復元
+- Cloud Run と第2世代関数は、一覧の「Start ingress」列で宣言した ingress を起動時に適用（既定は内部 + LB。`onoff_data/ingress.json`）
 - 操作のたびに状態を再確認し、`logs/onoff-YYYYMMDD.log` に記録
 - List 系が許可されない制限付きポリシー向けに、`onoff_data/targets.json` で手動ターゲットを登録できる
 - ポータブル動作（レジストリ・AppData 不使用）

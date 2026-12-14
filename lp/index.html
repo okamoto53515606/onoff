@@ -33,7 +33,7 @@
       "applicationCategory": "UtilitiesApplication",
       "applicationSubCategory": "Cloud resource scheduler",
       "operatingSystem": "Windows",
-      "softwareVersion": "1.0.2",
+      "softwareVersion": "1.0.4",
       "inLanguage": "en",
       "isAccessibleForFree": true,
       "license": "https://opensource.org/licenses/MIT",
@@ -50,7 +50,7 @@
         "One list per cloud account with live status",
         "Bulk stop and start with a confirmation",
         "Tag filter (onoff=managed) and per-resource comments",
-        "Pre-stop snapshots restored on start",
+        "Pre-stop snapshots and a declared Cloud Run start ingress",
         "Status verified again after every action",
         "AWS, GCP and Azure in one app",
         "Encrypted vault with a master password",
@@ -81,7 +81,7 @@
           "name": "Does onoff delete anything?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. onoff only calls the provider's Stop and Start operations. Instances, services and volumes stay in place. Before stopping, it records the settings that would otherwise be lost (ECS min/max capacity, Lambda reserved concurrency, Cloud Run ingress, App Service state) and restores them on start."
+            "text": "No. onoff only calls the provider's Stop and Start operations. Instances, services and volumes stay in place. Before stopping, it records the settings that would otherwise be lost (ECS min/max capacity, Lambda reserved concurrency, App Service state) and restores them on start. Cloud Run and 2nd gen functions follow the ingress declared per service in the list (default: internal + load balancer), so any PC can start a service another one stopped."
           }
         },
         {
@@ -419,7 +419,9 @@ press  Stop selected
         <h3>State is restored, and the result is verified</h3>
         <p>
           Before a stop, capacity settings that would otherwise be lost are recorded — ECS min/max capacity, Lambda reserved concurrency,
-          Cloud Run ingress, App Service state — and put back on start. Every action is verified again and written to
+          App Service state — and put back on start. Cloud Run and 2nd gen functions apply the ingress declared in the list
+          (default: internal + load balancer), so stopping on one PC never stops another PC from starting it. Every action is verified
+          again and written to
           <code>logs\onoff-YYYYMMDD.log</code>.
         </p>
       </li>
@@ -493,10 +495,11 @@ press  Stop selected
       </div>
       <div class="card">
         <span class="num">03</span>
-        <h3>Snapshots before stopping</h3>
+        <h3>Snapshots, and a declared Cloud Run start</h3>
         <p>
-          Min/max capacity, reserved concurrency, ingress settings and app state are captured before a stop and restored on start, so a bulk
-          stop does not quietly flatten an autoscaling configuration.
+          Min/max capacity, reserved concurrency and app state are captured before a stop and restored on start, so a bulk stop does not
+          quietly flatten an autoscaling configuration. Cloud Run ingress is declared per service in the list, so a start behaves the same
+          on every PC.
         </p>
       </div>
       <div class="card">
@@ -630,7 +633,8 @@ press  Stop selected
           <p>
             No. onoff only calls the provider's Stop and Start operations. Instances, services and volumes stay in place.
             Before stopping, it records the settings that would otherwise be lost — ECS min/max capacity, Lambda reserved concurrency,
-            Cloud Run ingress, App Service state — and restores them on start.
+            App Service state — and restores them on start. Cloud Run and 2nd gen functions follow the ingress declared in the list's
+            Start ingress column (default: internal + load balancer), so any PC can start a service another one stopped.
           </p>
         </div>
       </details>

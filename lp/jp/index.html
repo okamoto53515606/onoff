@@ -33,7 +33,7 @@
       "applicationCategory": "UtilitiesApplication",
       "applicationSubCategory": "Cloud resource scheduler",
       "operatingSystem": "Windows",
-      "softwareVersion": "1.0.2",
+      "softwareVersion": "1.0.4",
       "inLanguage": "ja",
       "isAccessibleForFree": true,
       "license": "https://opensource.org/licenses/MIT",
@@ -50,7 +50,7 @@
         "アカウントごとの一覧と現在の状態表示",
         "確認ダイアログ付きの一括停止・起動",
         "タグフィルター（onoff=managed）と資源ごとのコメント",
-        "停止前スナップショットと起動時の復元",
+        "停止前スナップショットと Cloud Run の起動時 ingress",
         "操作後の状態の再確認とログ",
         "AWS / GCP / Azure を1つのアプリで",
         "マスターパスワードで開く暗号化ストア",
@@ -385,8 +385,9 @@ onoff.exe を開く
       <li>
         <h3>設定は復元され、結果は確認される</h3>
         <p>
-          停止の前に、失われやすい設定（ECS の最小・最大キャパシティ、Lambda の予約同時実行数、Cloud Run の ingress、
-          App Service の状態）を記録し、起動時に戻します。操作のたびに状態を読み直し、<code>logs\onoff-YYYYMMDD.log</code> に残します。
+          停止の前に、失われやすい設定（ECS の最小・最大キャパシティ、Lambda の予約同時実行数、App Service の状態）を記録し、
+          起動時に戻します。Cloud Run と第2世代関数は、一覧の「Start ingress」列で決めた ingress を起動時に適用します（既定は内部 + LB）。
+          停止したのが別の PC でも起動できます。操作のたびに状態を読み直し、<code>logs\onoff-YYYYMMDD.log</code> に残します。
         </p>
       </li>
     </ol>
@@ -459,10 +460,11 @@ onoff.exe を開く
       </div>
       <div class="card">
         <span class="num">03</span>
-        <h3>停止前のスナップショット</h3>
+        <h3>スナップショットと、Cloud Run の起動時 ingress</h3>
         <p>
-          最小・最大キャパシティ、予約同時実行数、ingress、アプリの状態を停止前に記録し、起動時に復元します。
+          最小・最大キャパシティ、予約同時実行数、アプリの状態を停止前に記録し、起動時に復元します。
           一括停止が、オートスケーリングの設定を黙って壊すことはありません。
+          Cloud Run の ingress は一覧の列で宣言するので、どの PC から起動しても同じ結果になります。
         </p>
       </div>
       <div class="card">
@@ -596,8 +598,9 @@ onoff.exe を開く
         <div class="answer">
           <p>
             いいえ。onoff が呼ぶのは各クラウドの停止と起動だけです。インスタンスやサービス、ボリュームはそのまま残ります。
-            停止の前に、失われやすい設定（ECS の最小・最大キャパシティ、Lambda の予約同時実行数、Cloud Run の ingress、
-            App Service の状態）を記録し、起動時に戻します。
+            停止の前に、失われやすい設定（ECS の最小・最大キャパシティ、Lambda の予約同時実行数、App Service の状態）を記録し、
+            起動時に戻します。Cloud Run と第2世代関数は、一覧の「Start ingress」列で決めた ingress を起動時に適用します
+            （既定は内部 + LB）。停止した PC 以外からでも起動できます。
           </p>
         </div>
       </details>

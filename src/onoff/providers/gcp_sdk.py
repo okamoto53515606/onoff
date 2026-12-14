@@ -11,9 +11,11 @@ import requests
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
 
+from onoff import ingress as ingress_rules
+from onoff.ingress import DEFAULT_INGRESS, INGRESS_INTERNAL, RUN_TO_FUNCTIONS
 from onoff.models import Kind, Resource
 from onoff.providers.base import ActionResult, CloudProvider, Progress
-from onoff.storage import StateStore
+from onoff.storage import IngressStore, StateStore
 
 _SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 _COMPUTE = "https://compute.googleapis.com/compute/v1"
@@ -26,12 +28,8 @@ _CLOUDFUNCTIONS = "https://cloudfunctions.googleapis.com/v2"
 # Cloud Functions owns. Patching that service on the Cloud Run API always fails
 # with 409 "Revision named ... with different configuration already exists",
 # whatever the body contains, so the function itself has to be updated through
-# the Cloud Functions API.  Its ingress setting uses a different set of names.
-_RUN_INGRESS_TO_FUNCTIONS = {
-    "INGRESS_TRAFFIC_ALL": "ALLOW_ALL",
-    "INGRESS_TRAFFIC_INTERNAL_ONLY": "ALLOW_INTERNAL_ONLY",
-    "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER": "ALLOW_INTERNAL_AND_GCLB",
-}
+# the Cloud Functions API.  Its ingress setting uses a different set of names
+# (see onoff.ingress.RUN_TO_FUNCTIONS).
 _FUNCTIONS_STOPPED = "ALLOW_INTERNAL_ONLY"
 
 # GCP calls the stopped state TERMINATED; show something users understand.
@@ -55,10 +53,13 @@ class GcpSdkProvider(CloudProvider):
     name = "gcp"
 
     def __init__(self, project: str, service_account_info: dict[str, Any],
-                 state: StateStore) -> None:
+                 state: StateStore, ingress: IngressStore | None = None,
+                 default_ingress: str = DEFAULT_INGRESS) -> None:
         super().__init__(project)
         self._info = service_account_info
         self._state = state
+        self._ingress = ingress or IngressStore()
+        self._default_ingress = default_ingress or DEFAULT_INGRESS
         credentials = service_account.Credentials.from_service_account_info(
             service_account_info, scopes=_SCOPES
         )
@@ -179,8 +180,6 @@ class GcpSdkProvider(CloudProvider):
                         running=not stopped,
                         tags=svc.get("labels") or {},
                         meta={"ingress": ingress,
-                              "min_scale": ((svc.get("template") or {}).get("scaling")
-                                            or {}).get("minInstanceCount"),
                               "managed_by": (svc.get("labels") or {}).get("goog-managed-by", "")},
                     )
                 )
@@ -277,13 +276,12 @@ class GcpSdkProvider(CloudProvider):
                 if self._is_cloud_function(resource):
                     self._stop_cloud_function(resource)
                 else:
-                    saved = {"ingress": resource.meta.get("ingress") or "INGRESS_TRAFFIC_ALL",
-                             "min_scale": resource.meta.get("min_scale")}
-                    if self._state.get(resource.key) is None:
-                        self._state.put(resource.key, resource.kind, _now(), saved)
+                    # No snapshot: the value Start will use is declared per
+                    # service (or the default), not remembered here, so another
+                    # PC can start it again.
                     op = self._patch(
                         f"{_RUN}/{resource.id}?updateMask=ingress",
-                        {"ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY"},
+                        {"ingress": INGRESS_INTERNAL},
                     )
                     _wait_run(op, self)
             elif resource.kind == Kind.GAE:
@@ -318,15 +316,11 @@ class GcpSdkProvider(CloudProvider):
                 self._wait(op)
             elif resource.kind == Kind.CLOUD_RUN:
                 if self._is_cloud_function(resource):
-                    self._start_cloud_function(resource, saved)
+                    self._start_cloud_function(resource)
                 else:
-                    # Without a snapshot keep the current ingress (an internal
-                    # service must not become public just because Start was pressed).
-                    ingress = (saved.get("ingress") or resource.meta.get("ingress")
-                               or "INGRESS_TRAFFIC_ALL")
                     op = self._patch(
                         f"{_RUN}/{resource.id}?updateMask=ingress",
-                        {"ingress": ingress},
+                        {"ingress": self._start_ingress(resource)},
                     )
                     _wait_run(op, self)
             elif resource.kind == Kind.GAE:
@@ -414,17 +408,18 @@ class GcpSdkProvider(CloudProvider):
 
     def _stop_cloud_function(self, resource: Resource) -> None:
         """Stop by cutting every route in, which is what ingress does for Cloud Run."""
-        if self._state.get(resource.key) is None:
-            self._state.put(resource.key, resource.kind, _now(),
-                            {"ingress_settings": self._function_ingress(resource)})
         self._set_function_ingress(resource, _FUNCTIONS_STOPPED)
 
-    def _start_cloud_function(self, resource: Resource, saved: dict[str, Any]) -> None:
-        # Without a snapshot restore what the listing saw, so a function that was
-        # already internal does not become public because Start was pressed.
-        wanted = (saved.get("ingress_settings")
-                  or _RUN_INGRESS_TO_FUNCTIONS.get(resource.meta.get("ingress") or "", "ALLOW_ALL"))
+    def _start_cloud_function(self, resource: Resource) -> None:
+        wanted = RUN_TO_FUNCTIONS.get(self._start_ingress(resource), "ALLOW_INTERNAL_AND_GCLB")
         self._set_function_ingress(resource, wanted)
+
+    def _start_ingress(self, resource: Resource) -> str:
+        """Ingress that Start applies: the declared one, otherwise the default.
+
+        Deliberately independent of which PC ran Stop (see onoff.ingress).
+        """
+        return ingress_rules.decide(self._ingress.get(resource.key), self._default_ingress)
 
     def _set_node_count(self, resource: Resource, count: int) -> None:
         location = resource.meta["location"]

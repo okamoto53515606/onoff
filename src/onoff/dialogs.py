@@ -7,7 +7,7 @@ import os
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
-from onoff import targets
+from onoff import ingress, targets
 from onoff.credentials import (
     CredentialStore,
     discover_azure_subscriptions,
@@ -685,5 +685,48 @@ class FilterDialog(tk.Toplevel):
             tag_value=value or "managed",
             always_include=[line.strip() for line in lines if line.strip()],
         )
+        self.destroy()
+
+
+class IngressDialog(tk.Toplevel):
+    """Choose the ingress that Start applies to one Cloud Run service.
+
+    The value is a declaration shared by every PC (onoff_data/ingress.json),
+    not a snapshot of a stop, so any copy of onoff can start the service again.
+    """
+
+    def __init__(self, parent: tk.Misc, name: str, current: str, default: str) -> None:
+        super().__init__(parent)
+        self.title("Start ingress")
+        self.transient(parent)
+        self.result: str | None = None
+        self._value = tk.StringVar(value=current or "")
+
+        frame = ttk.Frame(self, padding=14)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text=name).pack(anchor="w")
+        ttk.Label(
+            frame, foreground="#555555", wraplength=540,
+            text="Ingress applied when this service is started from any PC.",
+        ).pack(anchor="w", pady=(2, 10))
+
+        ttk.Radiobutton(
+            frame, text=f"Use the default ({ingress.label(default)})",
+            variable=self._value, value="",
+        ).pack(anchor="w", pady=2)
+        for choice in ingress.CHOICES:
+            ttk.Radiobutton(
+                frame, text=ingress.DESCRIPTIONS[choice],
+                variable=self._value, value=choice,
+            ).pack(anchor="w", pady=2)
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(14, 0))
+        ttk.Button(buttons, text="Save", command=self._save).pack(side="right")
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="right", padx=6)
+        self.grab_set()
+
+    def _save(self) -> None:
+        self.result = self._value.get()
         self.destroy()
 

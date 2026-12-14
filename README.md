@@ -14,7 +14,7 @@ Site: <https://onoff.okamomedia.tokyo/> (Japanese: <https://onoff.okamomedia.tok
 - Tag filter (`onoff=managed`) enabled by default, a switch to show every resource in the account, and **Tools → Tag filter...** to change the key, the value and the exceptions
 - Accounts are managed in **Credentials...**: add, edit or delete one account at a time (fields are prefilled, and **Show secrets** reveals them)
 - A loading indicator with elapsed seconds; listing errors are reported instead of silently showing an empty list
-- Pre-stop snapshots: ECS min/max capacity, Lambda reserved concurrency, Cloud Run ingress, and App Service state are restored on start
+- Pre-stop snapshots: ECS min/max capacity, Lambda reserved concurrency and App Service state are restored on start; Cloud Run uses the ingress declared per service (see below), so any PC can start it
 - Status is verified again after every action; results are written to `logs/onoff-YYYYMMDD.log`
 
 ![onoff main window](docs/screenshot/gui-aws.png)
@@ -337,8 +337,8 @@ This is how App Engine versions stay visible, since they cannot carry labels.
 | AWS | ECS service (Fargate) | suspend autoscaling, `desiredCount=0` | restore desired/min/max |
 | AWS | Lambda function | reserved concurrency `0` | restore previous value (or unset) |
 | GCP | Compute Engine VM | `instances stop` | `instances start` |
-| GCP | Cloud Run service | `--ingress=internal --min-instances=0` | restore ingress / min instances |
-| GCP | Cloud Functions (2nd gen) | ingress `ALLOW_INTERNAL_ONLY` | restore the saved ingress setting |
+| GCP | Cloud Run service | ingress `INTERNAL_ONLY` | the declared Start ingress, otherwise `Internal+LB` |
+| GCP | Cloud Functions (2nd gen) | ingress `ALLOW_INTERNAL_ONLY` | the declared Start ingress (mapped to `ALLOW_*`) |
 | GCP | App Engine version | `app versions stop` | `app versions start` |
 | GCP | GKE node pool | resize to 0 nodes | restore node count |
 | Azure | Virtual machine | `vm deallocate` | `vm start` |
@@ -357,9 +357,29 @@ resource was already stopped before onoff knew about it), onoff applies these de
 | Lambda | If reserved concurrency is `0`, the limit is removed so the function runs. A positive custom limit is left unchanged. When a snapshot exists, the previous value is restored, so a function that was already paused stays paused |
 | ECS service (autoscaling clamped at 0) | Sets the scalable target to **min 1 / max 1** and desired `1` (smallest possible start). With a snapshot, the saved desired/min/max is restored |
 | GKE node pool | Scales to the saved count, otherwise **1 node** |
-| Cloud Run | Restores the saved ingress; without a snapshot the current ingress is kept, so an internal service never becomes public just because Start was pressed |
-| Cloud Functions (2nd gen) | Restores the saved ingress setting; without a snapshot the ingress the listing saw is used, so an internal function stays internal |
+| Cloud Run | Applies the ingress declared for that service; without a declaration it uses the default, `Internal+LB` |
+| Cloud Functions (2nd gen) | Same declaration, mapped to `serviceConfig.ingressSettings` |
 | Container App | Activates the revisions recorded by Stop; if none were recorded and none are active, there is nothing to activate |
+
+### Cloud Run: what Start applies
+
+Stopping a Cloud Run service (or a 2nd gen function) cuts its ingress. Start puts back the ingress
+declared for that service in the list's **Start ingress** column — double-click the column to
+change it.
+
+![Start ingress column](docs/screenshot/start_ingress.png)
+
+![Start ingress dialog](docs/screenshot/start_ingress_dialog.png)
+
+- Rows that use the default read `Internal+LB (default)`.
+- The default is `gcp.default_cloudrun_ingress` in `onoff_data\config.json`:
+  `{ "gcp": { "default_cloudrun_ingress": "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" } }`.
+  The choices are `INGRESS_TRAFFIC_ALL` (Public), `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`
+  (Internal+LB) and `INGRESS_TRAFFIC_INTERNAL_ONLY` (Internal).
+- The declarations are kept in `onoff_data\ingress.json` next to `targets.json`, so copying the
+  folder to another PC carries them along.
+- Nothing about a stop is remembered: whichever PC stopped the service, any other PC can start it
+  again with the same result.
 
 ### Caveats
 
@@ -368,6 +388,8 @@ resource was already stopped before onoff knew about it), onoff applies these de
 - **App Engine**: only manually scaled versions can be stopped. Versions with automatic scaling reject `versions stop`, so onoff reports them as "cannot stop". App Engine versions cannot be tagged, so add the version ID under **Tools → Tag filter... → Always show resources whose ID contains** to keep it visible while the tag filter is on.
 - Lambda has no native "pause": reserved concurrency `0` rejects every invocation. The status is read live with `GetFunctionConcurrency`, so a function paused from another PC also shows as paused; without `lambda:GetFunctionConcurrency` the call fails and the function is shown as active (the reason goes to the log).
 - Cloud Run rejects `max-instances=0`, so onoff sets ingress to `internal` instead.
+- **Cloud Run and 2nd gen functions keep no stop snapshot**: Start applies the ingress declared per service (see *Cloud Run: what Start applies*). A service that really is internal-only has to be declared as `Internal`, otherwise Start moves it to the default.
+- onoff does **not** change the minimum instance count of a Cloud Run service: a service with `min instances >= 1` keeps one instance running (and billed) even while stopped by ingress.
 - Cloud Run validates the runtime service account on every update. Grant `roles/iam.serviceAccountUser` on that service account to the onoff service account; without it stopping fails with `Permission 'iam.serviceAccounts.actAs' denied`.
 - **Cloud Functions (2nd gen)** functions are served by a Cloud Run service that Cloud Functions owns. That service cannot be patched through the Cloud Run API (`409 Revision named ... with different configuration already exists` whatever the body is), so onoff updates `serviceConfig.ingressSettings` on the function itself instead. This needs `cloudfunctions.functions.update` and the same `actAs` as Cloud Run. Every ingress change rolls a new revision, so a stop/start round trip leaves two extra revisions behind. The next function deploy overwrites the change, and disabling the function is the cleaner stop.
 - GKE: only node pools are scaled; cluster management keeps billing.
@@ -378,7 +400,7 @@ resource was already stopped before onoff knew about it), onoff applies these de
 - The tag filter is the main guardrail: only resources tagged `onoff=managed` are shown by default
 - Some resources cannot carry tags (App Engine versions): add their ID under **Tools → Tag filter...** so they stay visible
 - Every action shows a preflight confirmation with counts per resource type
-- Comments are stored in `onoff_data/comments.json`; restore snapshots in `onoff_data/state.json`
+- Comments are stored in `onoff_data/comments.json`, restore snapshots in `onoff_data/state.json`, and the declared Cloud Run Start ingress in `onoff_data/ingress.json`
 - Snapshots are keyed by the account label, so two labels that point at the same AWS account keep their own copy (the live status is unaffected)
 - Nothing is written to `%APPDATA%`
 
