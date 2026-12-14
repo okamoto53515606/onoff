@@ -1,91 +1,95 @@
 # onoff
 
-> onoff は、AWS / GCP / Azure の開発・テスト用サーバを一括で停止・起動する Windows 向けの小さな
-> デスクトップアプリです。エンジニアでない利用者でも、チェックを入れて停止・起動を押すだけで運用できます。
-> 配置したフォルダがそのまま設定なので、管理者はフォルダをコピーして配布します。
-> 個人が開発した非公式ツールで、MIT ライセンスです。
+> onoff is a small Windows desktop app that stops and starts development and test servers
+> across AWS, GCP and Azure in bulk. Non-engineers can operate it by ticking the resources
+> and pressing Stop or Start. The folder you distribute is the configuration itself, so
+> administrators simply copy the folder and hand it over. It is an unofficial tool
+> developed by an individual, released under the MIT License.
 >
-> このサイトは「休暇中は使ってないサーバを止めよう！キャンペーン」の案内も兼ねています。
-> キャンペーンは作者が勝手に始めた非公式のもので、クラウド事業者や掲載企業とは関係ありません。
+> This site also serves as the page for the “Stop the servers you are not using during
+> the holidays!” campaign. The campaign is unofficial and self-started by the author; it
+> is not affiliated with any cloud provider or any company named in the incident summaries.
 
-## 概要
+## Overview
 
-- 正式名称: onoff
-- 種別: Windows デスクトップアプリケーション（Python / Tkinter、PyInstaller で exe 化）
-- 対象クラウド: AWS、GCP、Azure
-- ライセンス: MIT
-- 配布: GitHub Releases の zip（インストーラーなし、ポータブル動作）
-- リポジトリ: https://github.com/okamoto53515606/onoff
-- 英語版: https://onoff.okamomedia.tokyo/
-- 日本語版: https://onoff.okamomedia.tokyo/jp/
+- Name: onoff
+- Type: Windows desktop application (Python / Tkinter, packaged as an exe with PyInstaller)
+- Clouds: AWS, GCP, Azure
+- License: MIT
+- Distribution: zip from GitHub Releases (no installer, portable)
+- Repository: https://github.com/okamoto53515606/onoff
+- English: https://onoff.okamomedia.tokyo/
+- Japanese: https://onoff.okamomedia.tokyo/jp/
 
-## 主な機能
+## Key features
 
-- アカウントごとの一覧（チェックボックス、種別、リージョン、現在の状態、資源ごとのコメント）
-- 「選択したものを停止」「選択したものを起動」「すべて選択」。停止前に対象の要約を確認する
-- タグフィルター（既定は `onoff=managed`）と、キー・値・例外の変更（ツール → タグフィルター）
-- 認証情報は Credentials ダイアログで管理。マスターパスワードで開く暗号化ストア（Argon2id + AES-GCM）に保存
-- 停止前スナップショット（ECS の最小・最大キャパシティ、Lambda の予約同時実行数、App Service の状態）を起動時に復元
-- Cloud Run と第2世代関数は、一覧の「Start ingress」列で宣言した ingress を起動時に適用（既定は内部 + LB。`onoff_data/ingress.json`）
-- 操作のたびに状態を再確認し、`logs/onoff-YYYYMMDD.log` に記録
-- List 系が許可されない制限付きポリシー向けに、`onoff_data/targets.json` で手動ターゲットを登録できる
-- ポータブル動作（レジストリ・AppData 不使用）
+- One list per account (checkboxes, type, region, current status, per-resource comment)
+- “Stop selected”, “Start selected” and “Select all”. A summary of the targets is confirmed before stopping
+- Tag filter (default `onoff=managed`) with editable key, value and exceptions (Tools → Tag filter)
+- Credentials are managed in a Credentials dialog and stored in an encrypted vault (Argon2id + AES-GCM) opened with a master password
+- Pre-stop snapshots (ECS min/max capacity, Lambda reserved concurrency, App Service state) are restored on start
+- Cloud Run and 2nd gen functions apply the ingress declared in the list's “Start ingress” column on start (default: internal + load balancer; `onoff_data/ingress.json`)
+- The status is verified again after every action and written to `logs/onoff-YYYYMMDD.log`
+- For restricted policies that do not allow List calls, manual targets can be registered in `onoff_data/targets.json`
+- Portable (no registry or AppData)
 
-## 対象となる資源
+## Supported resources
 
-- AWS: EC2 インスタンス、ECS サービス、Lambda 関数
-- GCP: Compute Engine、Cloud Run、App Engine のバージョン、GKE ノードプール
-- Azure: 仮想マシン、AKS、Container Apps、Web Apps
+- AWS: EC2 instances, ECS services, Lambda functions
+- GCP: Compute Engine, Cloud Run, App Engine versions, GKE node pools
+- Azure: Virtual Machines, AKS, Container Apps, Web Apps
 
-## 権限
+## Permissions
 
-- 一覧・詳細取得・停止・起動と、キャパシティ設定の保存・復元に必要な最小限の権限
-- AWS の最小権限 IAM ポリシー、GCP のサービスアカウントに付けるロール、Azure のサービスプリンシパルは
-  README（https://github.com/okamoto53515606/onoff/blob/main/README.md）に記載
-- Application Auto Scaling の操作は AWS 側の制約により `Resource: "*"` が必要
+- The minimum permissions needed to list, describe, stop and start resources and to save and restore capacity settings
+- The least-privilege IAM policy for AWS, the roles for a GCP service account and the Azure service principal are listed in the
+  README (https://github.com/okamoto53515606/onoff/blob/main/README.md)
+- Application Auto Scaling operations require `Resource: "*"` because of an AWS-side constraint
 
-## 制限
+## Limitations
 
-- コード署名をしていないため、初回起動時に Microsoft Defender SmartScreen の警告が出る場合がある
-- 暗号化が守るのはディスク上のファイルで、端末自体の侵害や実行中メモリ上の値までは守らない
-- 停止・起動の対象は、タグフィルターに一致する資源と手動ターゲットのみ
+- The build is not code signed, so Microsoft Defender SmartScreen may show a warning on first run
+- Encryption protects files on disk; it does not protect against a compromised machine or values in memory while running
+- Stop and start apply only to resources matching the tag filter and to manual targets
 
-## 配布と更新
+## Distribution and updates
 
-- 配布物は GitHub Releases の zip のみ（公式サイトはリンクのみで、ファイルは置いていない）
-- GitHub Actions が毎月、依存を最新化してユニットテストと `pip-audit` を実行し、
-  通った場合のみパッチバージョンを上げてビルド・リリースする
-- 同じ検査を push と pull request でも実行する
-- 不具合・要望は GitHub の Issues へ: https://github.com/okamoto53515606/onoff/issues
+- Downloads are only the zip files on GitHub Releases (the site only links to them and hosts no files)
+- Every month GitHub Actions refreshes dependencies, runs the unit tests and `pip-audit`, and only if they pass
+  bumps the patch version and builds and releases
+- The same checks run on every push and pull request
+- Bugs and requests: GitHub Issues at https://github.com/okamoto53515606/onoff/issues
 
-## キャンペーンの主張
+## What the campaign says
 
-- 本番環境ではなく、開発・ステージング・検証環境が侵害の入口になる事例が続いている
-- 常時起動が必要ない環境は、使うときだけ起動すればよい
-- そのためには、利用者自身が電源の on/off を行える必要がある。onoff はそのための道具
-- 停止した環境には攻撃面がない。停止はセキュリティ対策と費用削減を同時に満たす
+- Incidents keep showing that development, staging and verification environments — not production — become the entry point
+- Environments that do not need to run all the time only need to be started when they are used
+- That requires the users themselves to be able to switch the power on and off. onoff is the tool for that
+- A stopped environment has no attack surface. Stopping satisfies security and cost reduction at the same time
 
-## 背景となる事実（2026年12月10日時点）
+## Background facts (as of 10 December 2026)
 
-- 2026年12月10日、カカクコムが「食べログ」の開発・検証環境への不正アクセスを公表。
-  外部開発パートナー用ゲートウェイの IP 制限を回避して侵入し、開発環境の DB と検証環境の社内向け API に接続。
-  氏名・メールアドレス・電話番号のいずれかを含むデータ約 8.5 万件（一部は架空値）。本番環境は対象外
+- On 10 December 2026, Kakaku.com disclosed unauthorised access to the development and verification environments of Tabelog.
+  The attacker bypassed IP restrictions on a gateway for an external development partner, then connected to the development database
+  and an internal API in the verification environment. About 85,000 records containing a name, email address or phone number
+  (some already replaced with dummy values). Production was not affected.
   https://corporate.kakaku.com/news/20261210
-- 2026年12月4日、楽天証券がステージング環境への不正アクセスを第3報で公表。
-  マスキングしていない本番データを STG 環境に保存し、STG の一部で WAF の設定が漏れていた。
-  外部業者提供 API の SQL インジェクションを起点に、11月8日に内部へ侵入、11月11日と15〜16日に情報が持ち出された
+- On 4 December 2026, Rakuten Securities disclosed unauthorised access to its staging environment in its third report.
+  Unmasked production data had been stored in the staging environment, and WAF settings were missing for part of it.
+  An SQL injection in an API supplied by an external vendor was the starting point; the attacker moved internally on 8 November
+  and data was taken on 11 and 15–16 November.
   https://www.rakuten-sec.co.jp/web/info/info20261204-02.html
-- 2026年11月27日、ZOZOTOWN が開発環境への不正アクセスを公表。開発環境の管理用ページから取得した認証情報で
-  本番環境の一部にも不正アクセス。発生日は 2026年10月21日
+- On 27 November 2026, ZOZOTOWN disclosed unauthorised access to its development environment. Credentials obtained from an
+  administrative page in the development environment were also used to access part of production. The incident occurred on 21 October 2026.
   https://zozo.jp/news/article/501/
-- 2026年11月13日、FBI が自律型ペネトレーションテストのフレームワーク「ARTEX」の概要を公開（FLASH）。
-  2026年12月5日の注意喚起では、ARTEX などのフレームワークを使ったエージェント型攻撃が
-  偵察から情報の持ち出しまでを自動化していると説明されている
+- On 13 November 2026, the FBI published an overview (FLASH) of ARTEX, an autonomous penetration-testing framework.
+  A 5 December 2026 warning explains that agentic attacks using frameworks such as ARTEX automate everything from reconnaissance
+  to data exfiltration.
   https://www.ic3.gov/CSA/2026/261113.pdf
   https://www.ic3.gov/PSA/2026/261205
-- 2026年11月25日、Microsoft が ARTEX を悪用する脅威アクターについての解析を公開
+- On 25 November 2026, Microsoft published an analysis of threat actors abusing ARTEX.
   https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/
 
-## 関連
+## Related
 
-- 作者: okamo（https://www.okamomedia.tokyo/）
+- Author: okamo (https://www.okamomedia.tokyo/)
