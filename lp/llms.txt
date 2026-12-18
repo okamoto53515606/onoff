@@ -67,8 +67,13 @@
 - That requires the users themselves to be able to switch the power on and off. onoff is the tool for that
 - A stopped environment has no attack surface. Stopping satisfies security and cost reduction at the same time
 
-## Background facts (as of 10 December 2026)
+## Background facts (as of 19 December 2026)
 
+- On 17 December 2026, en Inc. disclosed that its development environment had been accessed without authorisation on 7 December,
+  and that historical personal data still stored there may have leaked. The data at risk includes 23,371 users and 1,722 companies
+  from the former en Challenge! Hataraku site (2011–2012), 71 users of En Haken and En Baito (2012–2013), and 198,967 bounced
+  email addresses (as of October 2019).
+  https://corp.en-japan.com/newsrelease/2026/46720.html
 - On 10 December 2026, Kakaku.com disclosed unauthorised access to the development and verification environments of Tabelog.
   The attacker bypassed IP restrictions on a gateway for an external development partner, then connected to the development database
   and an internal API in the verification environment. About 85,000 records containing a name, email address or phone number
