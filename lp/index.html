@@ -128,6 +128,7 @@
     <nav class="nav" aria-label="Site menu">
       <a href="#why">Why</a>
       <a href="#incidents">Incidents</a>
+      <a href="#quickstart">Quick start</a>
       <a href="#how">How it works</a>
       <a href="#scenarios">Who uses it</a>
       <a href="#download">Download</a>
@@ -185,7 +186,7 @@
     <h2>Why this campaign exists</h2>
     <p class="lead">
       Production gets attention. Development, staging and verification environments get a firewall rule, a copy of production data for a migration test,
-      and no one on duty at night. Four incidents announced within three weeks of each other all started in exactly that kind of environment.
+      and no one on duty at night. Five incidents announced within four weeks of each other all started in exactly that kind of environment.
     </p>
 
     <div class="grid grid-3">
@@ -235,6 +236,29 @@
     </p>
 
     <div class="grid grid-2">
+      <div class="card">
+        <span class="meta-date">23 December 2026</span>
+        <h3>Janpara</h3>
+        <p>
+          Janpara disclosed that its server was accessed without authorisation through the development environment of a contractor
+          that builds its website, and that past transaction data, member data and employee data had leaked.
+        </p>
+        <p>
+          The access occurred on 11 December and was discovered on 14 December. The data covers 690,642 member records (name, address,
+          email address, hashed password and more), 4,859 employee records (employee number and name) and 85,172 past transaction
+          records back to 2001 — 780,673 records in total.
+        </p>
+        <p>
+          On 15 December the company invalidated all members' existing passwords and made a change mandatory, and on 16 December it
+          reported the incident to the Personal Information Protection Commission and consulted the police. It says it will review how
+          connection details, credentials and the development environment are managed at its contractors. The incident is separate
+          from the unauthorised access to the EC site's order status page announced on 17 December.
+        </p>
+        <p class="source">
+          <a href="https://about.janpara.co.jp/wp-content/uploads/2026/12/%E6%A5%AD%E5%8B%99%E5%A7%94%E8%A8%97%E5%85%88%E7%B5%8C%E7%94%B1%E3%81%AE%E4%B8%8D%E6%AD%A3%E3%82%A2%E3%82%AF%E3%82%BB%E3%82%B9%E3%81%AB%E3%82%88%E3%82%8B%E5%80%8B%E4%BA%BA%E6%83%85%E5%A0%B1%E3%81%AE%E6%BC%8F%E3%81%88%E3%81%84%E3%81%AB%E9%96%A2%E3%81%99%E3%82%8B%E3%81%8A%E7%9F%A5%E3%82%89%E3%81%9B.pdf" rel="noopener">about.janpara.co.jp (PDF notice)</a>
+        </p>
+      </div>
+
       <div class="card">
         <span class="meta-date">17 December 2026</span>
         <h3>en Inc. (En Haken, En Baito)</h3>
@@ -395,6 +419,56 @@ press  Stop selected
           Same 20 seconds, no engineer, no guessing.
         </div>
       </div>
+    </div>
+  </div>
+</section>
+
+<section id="quickstart">
+  <div class="wrap">
+    <h2>Quick start (AWS example)</h2>
+    <p class="lead">
+      Four steps, about five minutes. You need the zip and one AWS access key — no cloud CLI, no installer and no agent.
+    </p>
+
+    <ol class="steps">
+      <li>
+        <h3>Download, extract and run</h3>
+        <p>
+          Get the zip from <a href="https://github.com/okamoto53515606/onoff/releases/latest">GitHub Releases</a>, extract it and
+          double-click <code>onoff.exe</code>. On the SmartScreen warning choose <strong>More info</strong> → <strong>Run</strong>,
+          then set the master password that opens the vault.
+        </p>
+      </li>
+      <li>
+        <h3>Paste your AWS access key</h3>
+        <p>
+          Press <strong>Credentials...</strong>, pick <code>aws</code>, enter an account label, the Access key ID and the Secret access
+          key, then Save. Use an IAM user with the least-privilege policy in the
+          <a href="https://github.com/okamoto53515606/onoff/blob/main/README.md">README</a>. Pick the account in the dropdown and the
+          list loads.
+        </p>
+      </li>
+      <li>
+        <h3>Tick and stop</h3>
+        <p>
+          Tick the servers you do not need — or press <strong>Select all</strong> — and press <strong>Stop selected</strong>.
+          A summary appears first; confirm it. Only resources tagged <code>onoff=managed</code> are in the list.
+        </p>
+      </li>
+      <li>
+        <h3>Tick and start</h3>
+        <p>
+          When you need them again, tick the same lines and press <strong>Start selected</strong>. The settings saved before the stop
+          are put back, and the result of every action is written to <code>logs\onoff-YYYYMMDD.log</code>.
+        </p>
+      </li>
+    </ol>
+
+    <div class="callout">
+      <p>
+        <strong>That is the whole thing.</strong>
+        Nothing is deleted — only Stop and Start are called. For GCP and Azure the steps are the same; only step 2 changes.
+      </p>
     </div>
   </div>
 </section>

@@ -67,8 +67,16 @@
 - That requires the users themselves to be able to switch the power on and off. onoff is the tool for that
 - A stopped environment has no attack surface. Stopping satisfies security and cost reduction at the same time
 
-## Background facts (as of 19 December 2026)
+## Background facts (as of 24 December 2026)
 
+- On 23 December 2026, Janpara disclosed that its server had been accessed without authorisation on 11 December through the
+  development environment of a contractor that builds its website. The leak covers 690,642 member records (name, address,
+  email address, hashed password and more), 4,859 employee records (employee number and name) and 85,172 past transaction
+  records back to 2001 — 780,673 records in total. On 15 December all members' existing passwords were invalidated and a
+  change made mandatory; the company reported to the Personal Information Protection Commission on 16 December and
+  consulted the police. The incident is separate from the unauthorised access to the EC site's order status page announced
+  on 17 December.
+  https://about.janpara.co.jp/wp-content/uploads/2026/12/%E6%A5%AD%E5%8B%99%E5%A7%94%E8%A8%97%E5%85%88%E7%B5%8C%E7%94%B1%E3%81%AE%E4%B8%8D%E6%AD%A3%E3%82%A2%E3%82%AF%E3%82%BB%E3%82%B9%E3%81%AB%E3%82%88%E3%82%8B%E5%80%8B%E4%BA%BA%E6%83%85%E5%A0%B1%E3%81%AE%E6%BC%8F%E3%81%88%E3%81%84%E3%81%AB%E9%96%A2%E3%81%99%E3%82%8B%E3%81%8A%E7%9F%A5%E3%82%89%E3%81%9B.pdf
 - On 17 December 2026, en Inc. disclosed that its development environment had been accessed without authorisation on 7 December,
   and that historical personal data still stored there may have leaked. The data at risk includes 23,371 users and 1,722 companies
   from the former en Challenge! Hataraku site (2011–2012), 71 users of En Haken and En Baito (2012–2013), and 198,967 bounced

@@ -90,6 +90,7 @@
     <nav class="nav" aria-label="サイト内メニュー">
       <a href="#why">なぜ</a>
       <a href="#incidents">事例</a>
+      <a href="#quickstart">クイックスタート</a>
       <a href="#how">仕組み</a>
       <a href="#scenarios">使う人</a>
       <a href="#download">ダウンロード</a>
@@ -147,7 +148,7 @@
     <h2>なぜ、このキャンペーンを始めたか</h2>
     <p class="lead">
       本番環境には注意が向きます。開発環境・ステージング環境・検証環境には、ファイアウォールが1つ開き、移行試験のために本番データがコピーされ、
-      夜間の担当者は誰もいません。直近3週間のあいだに公表された4件のインシデントは、どれもその「テスト環境」から始まっていました。
+      夜間の担当者は誰もいません。直近4週間のあいだに公表された5件のインシデントは、どれもその「テスト環境」から始まっていました。
     </p>
 
     <div class="grid grid-3">
@@ -196,6 +197,28 @@
     </p>
 
     <div class="grid grid-2">
+      <div class="card">
+        <span class="meta-date">2026年12月23日</span>
+        <h3>じゃんぱら</h3>
+        <p>
+          株式会社じゃんぱらの Web サイト制作の業務委託先の開発環境を経由して、同社のサーバーへの不正アクセスが発生し、
+          過去のお取引情報・会員情報・従業員情報が外部に漏えいしたと公表されました。
+        </p>
+        <p>
+          不正アクセスは12月11日に発生し、12月14日に発覚。漏えいした情報は、会員情報 690,642件（氏名・住所・メールアドレス・ハッシュ化されたパスワードなど）、
+          従業員情報 4,859件（従業員番号・氏名）、2001年以降の過去のお取引情報 85,172件（無料査定、おまかせ宅配買取、通販など）で、
+          合計 780,673件とされています。
+        </p>
+        <p>
+          12月15日に全会員の従来のパスワードを無効化して変更を必須とし、12月16日に個人情報保護委員会へ報告、警察にも相談したとのことです。
+          同社は、業務委託先における接続情報・認証情報および開発環境の管理方法の見直しを進めるとしています。
+          12月17日に公表された EC サイトの注文状況確認ページへの不正アクセスとは別の事案です。
+        </p>
+        <p class="source">
+          <a href="https://about.janpara.co.jp/wp-content/uploads/2026/12/%E6%A5%AD%E5%8B%99%E5%A7%94%E8%A8%97%E5%85%88%E7%B5%8C%E7%94%B1%E3%81%AE%E4%B8%8D%E6%AD%A3%E3%82%A2%E3%82%AF%E3%82%BB%E3%82%B9%E3%81%AB%E3%82%88%E3%82%8B%E5%80%8B%E4%BA%BA%E6%83%85%E5%A0%B1%E3%81%AE%E6%BC%8F%E3%81%88%E3%81%84%E3%81%AB%E9%96%A2%E3%81%99%E3%82%8B%E3%81%8A%E7%9F%A5%E3%82%89%E3%81%9B.pdf" rel="noopener">about.janpara.co.jp（お知らせ PDF）</a>
+        </p>
+      </div>
+
       <div class="card">
         <span class="meta-date">2026年12月17日</span>
         <h3>エン（エン派遣・エンバイト）</h3>
@@ -361,6 +384,55 @@ onoff.exe を開く
           同じ20秒。エンジニアも、推測も要りません。
         </div>
       </div>
+    </div>
+  </div>
+</section>
+
+<section id="quickstart">
+  <div class="wrap">
+    <h2>かんたん始め方（AWS の場合）</h2>
+    <p class="lead">
+      4ステップ、5分ほど。必要なのは zip と AWS のアクセスキーだけ。クラウド CLI もインストーラーもエージェントも要りません。
+    </p>
+
+    <ol class="steps">
+      <li>
+        <h3>ダウンロードして起動する</h3>
+        <p>
+          <a href="https://github.com/okamoto53515606/onoff/releases/latest">GitHub Releases</a> から zip をダウンロードして解凍し、
+          <code>onoff.exe</code> をダブルクリック。SmartScreen の警告では <strong>詳細情報</strong> → <strong>実行</strong> を選び、
+          最初にマスターパスワードを決めます。
+        </p>
+      </li>
+      <li>
+        <h3>AWS のアクセスキーを入れる</h3>
+        <p>
+          <strong>Credentials...</strong> を押し、<code>aws</code> を選んで、アカウント名・アクセスキー ID・シークレットアクセスキーを入力して
+          Save。IAM ユーザーは <a href="https://github.com/okamoto53515606/onoff/blob/main/README.md">README</a> の最小権限ポリシーで作ります。
+          上の一覧でアカウントを選ぶと、資源が読み込まれます。
+        </p>
+      </li>
+      <li>
+        <h3>チェックして停止する</h3>
+        <p>
+          止めたいサーバにチェック（または <strong>Select all</strong>）を入れて、<strong>Stop selected</strong> を押すだけ。
+          先に確認ダイアログが出るので、内容を確認して実行します。一覧に出るのは <code>onoff=managed</code> タグの付いた資源だけです。
+        </p>
+      </li>
+      <li>
+        <h3>チェックして起動する</h3>
+        <p>
+          使うときは、同じ行にチェックを入れて <strong>Start selected</strong> を押すだけ。停止前に保存した設定は元に戻り、
+          結果は <code>logs\onoff-YYYYMMDD.log</code> に残ります。
+        </p>
+      </li>
+    </ol>
+
+    <div class="callout">
+      <p>
+        <strong>やることは、これだけです。</strong>
+        削除はしません（呼ぶのは停止と起動だけ）。GCP や Azure でも手順は同じで、変わるのは 2 番目だけです。
+      </p>
     </div>
   </div>
 </section>
